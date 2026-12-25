@@ -118,6 +118,7 @@ impl SettingsPage {
             SettingsPage::Format => "format",
             SettingsPage::LanguageServices => "languageServices",
             SettingsPage::Git => "git",
+            SettingsPage::Jj => "jj",
             SettingsPage::Terminal => "terminal",
             SettingsPage::Debug => "debug",
             SettingsPage::Remote => "remote",
