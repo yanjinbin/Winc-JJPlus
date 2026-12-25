@@ -78,6 +78,21 @@ impl App {
         Some(self.git_panel_part(x, y))
     }
 
+    /// 返回 JJ 面板及其上沿间距中 (`x`, `y`) 处的目标。
+    fn jj_panel_target(&self, x: f32, y: f32) -> Option<Target> {
+        use crate::app::jj::JjPanelHit;
+        if self.layout.jj_divider.contains(x, y) {
+            return Some(Target::JjPanel(JjPanelHit::Divider));
+        }
+        if !self.in_jj_panel(x, y) {
+            return None;
+        }
+        if let Some(hit) = hit(&self.hits.jj_panel, x, y) {
+            return Some(Target::JjPanel(hit));
+        }
+        Some(Target::JjPanel(JjPanelHit::Body))
+    }
+
     /// 返回 Git 面板中 (`x`, `y`) 处的部分，见 [`Self::git_panel_target`]。
     fn git_panel_part(&self, x: f32, y: f32) -> Target {
         use crate::app::git::panel::PanelHit;
@@ -401,6 +416,8 @@ impl App {
             Target::TerminalDivider(dock) => Hover::TerminalDivider(dock),
             Target::PluginPanelDivider => Hover::PluginPanelDivider,
             Target::GitPanel(hit) => Hover::GitPanel(hit),
+            Target::JjPanel(hit) => Hover::JjPanel(hit),
+            Target::JjSidebar(hit) => Hover::JjSidebar(hit),
             Target::OutlineDivider => Hover::OutlineDivider,
             Target::SectionDivider(index) => Hover::SectionDivider(index),
             Target::CommitDrawerDivider(drawer) => Hover::CommitDrawerDivider(drawer),
@@ -596,9 +613,17 @@ impl App {
                 .or_else(|| self.list_scrollbar_at(Scrollbar::SearchResults, x, y))
                 .unwrap_or(Target::SearchDialog(part));
         }
-        // Git 面板最大化时盖在侧栏、编辑区和终端上面：先于它们判断。
+        // Git / JJ 面板最大化时盖在侧栏、编辑区和终端上面：先于它们判断。
+        if let Some(target) = self.jj_panel_target(x, y) {
+            return target;
+        }
         if let Some(target) = self.git_panel_target(x, y) {
             return target;
+        }
+        if self.jj_sidebar_shown()
+            && let Some(hit) = hit(&self.hits.jj_sidebar, x, y)
+        {
+            return Target::JjSidebar(hit);
         }
         if self.hits.tree_more.is_some_and(|more| more.contains(x, y)) {
             return Target::TreeMore;
@@ -1454,6 +1479,10 @@ pub(super) enum Target {
     PluginPanelDivider,
     /// Git 面板中可点击的位置。
     GitPanel(crate::app::git::panel::PanelHit),
+    /// JJ 面板中可点击的位置。
+    JjPanel(crate::app::jj::JjPanelHit),
+    /// 侧栏 JJ 视图中可点击的位置。
+    JjSidebar(crate::app::jj::JjSidebarHit),
     /// 文件视图中大纲标题行的上沿。
     OutlineDivider,
     /// 文件树下方第几个插件收缩栏的上沿。

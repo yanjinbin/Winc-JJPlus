@@ -119,6 +119,10 @@ pub struct Hits {
     pub(crate) blame_card: Option<crate::app::git::blame::BlameCardHit>,
     /// 提交视图中的可点击区域，绘制时更新。
     pub(crate) commit: Vec<(Rect, CommitTarget)>,
+    /// 侧栏 JJ 工作副本视图中的可点击区域，绘制时更新。
+    pub(crate) jj_sidebar: Vec<(Rect, jj::JjSidebarHit)>,
+    /// 底部 JJ 面板中的可点击区域，绘制时更新。
+    pub(crate) jj_panel: Vec<(Rect, jj::JjPanelHit)>,
     /// 侧栏搜索空状态中「打开目录」按钮的位置。
     pub(crate) search_open_folder: Option<Rect>,
     /// 冲突卡片及其按钮的位置，绘制时记录；当前文档没有冲突时为 `None`。
@@ -286,6 +290,8 @@ impl Hits {
             inline_blame,
             blame_card,
             commit,
+            jj_sidebar,
+            jj_panel,
             search_open_folder,
             conflict_card,
             project,
@@ -379,6 +385,8 @@ impl Hits {
         *inline_blame = None;
         *blame_card = None;
         commit.clear();
+        jj_sidebar.clear();
+        jj_panel.clear();
         *search_open_folder = None;
         *conflict_card = None;
         *project = Rect::default();

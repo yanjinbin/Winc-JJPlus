@@ -977,3 +977,25 @@ pub fn code_wrap(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip
 pub fn stroke(frame: &mut Frame<'_>, icon: Icon, center: (f32, f32), color: Color, clip: Rect) {
     draw(frame, icon, center, 12.0, STROKE, color, clip);
 }
+
+/// 绘制 Jujutsu (`jj`) 图标：两条并排带底部弯钩的 `j` 笔画，与侧栏其他线性图标同风格。
+pub fn jj(
+    frame: &mut Frame<'_>,
+    (cx, cy): (f32, f32),
+    scale: f32,
+    color: Color,
+    clip: Rect,
+) {
+    let s = scale;
+    let strokes = [
+        // 左侧 j：竖干 + 底部弯钩 + 顶帽
+        Stroke::Line(cx - 2.6 * s, cy - 4.6 * s, cx - 1.0 * s, cy - 4.6 * s),
+        Stroke::Line(cx - 1.8 * s, cy - 4.6 * s, cx - 1.8 * s, cy + 2.6 * s),
+        Stroke::Arc(cx - 3.6 * s, cy + 2.6 * s, 1.8 * s, 0.0, PI),
+        // 右侧 j：竖干 + 底部弯钩 + 顶帽
+        Stroke::Line(cx + 2.2 * s, cy - 4.6 * s, cx + 3.8 * s, cy - 4.6 * s),
+        Stroke::Line(cx + 3.0 * s, cy - 4.6 * s, cx + 3.0 * s, cy + 2.6 * s),
+        Stroke::Arc(cx + 1.2 * s, cy + 2.6 * s, 1.8 * s, 0.0, PI),
+    ];
+    frame.stroke(&strokes, STROKE, color, clip);
+}

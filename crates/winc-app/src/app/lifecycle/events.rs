@@ -760,6 +760,7 @@ impl App {
             }
             UserEvent::ReleaseNotes(notes) => self.show_release_notes(notes),
             done @ (UserEvent::GitStatus
+            | UserEvent::JjUpdated
             | UserEvent::GitContent
             | UserEvent::GitCombined
             | UserEvent::GitCommit
@@ -1260,6 +1261,7 @@ impl App {
 
         earliest(&mut wake, self.git_status_tick(now));
         earliest(&mut wake, self.git_coalesce_tick(now));
+        earliest(&mut wake, self.jj_coalesce_tick(now));
 
         earliest(&mut wake, self.sync_outline(now));
 

@@ -39,18 +39,21 @@ impl App {
     pub(in crate::app) fn sidebar_view_count(&self) -> usize {
         winc_layout::BASE_VIEWS.len()
             + usize::from(self.git.root.is_some())
+            + usize::from(self.jj.root.is_some())
             + self.contributed_views().len()
     }
 
-    /// 按显示比例排布侧栏视图，提交视图淡出时仍参与排版。
+    /// 按显示比例排布侧栏视图，提交视图与 JJ 视图淡出时仍参与排版。
     pub(crate) fn sidebar_tabs(&self) -> impl Iterator<Item = (Rect, SidebarView)> + Clone + '_ {
         let commit = self.view_tab_share(SidebarView::Commit);
+        let jj = self.view_tab_share(SidebarView::Jj);
         let views = winc_layout::BASE_VIEWS
             .into_iter()
             .map(|v| (v, 1.0))
             .chain(
                 (self.git.root.is_some() || commit > 0.0).then_some((SidebarView::Commit, commit)),
             )
+            .chain((self.jj.root.is_some() || jj > 0.0).then_some((SidebarView::Jj, jj)))
             .chain(self.contributed_views().iter().map(|&v| (v, 1.0)));
         winc_layout::view_tabs(self.layout.sidebar_button, self.layout.sidebar, views)
     }

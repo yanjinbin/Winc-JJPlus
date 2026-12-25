@@ -508,6 +508,20 @@ pub enum Action {
     /// 打开提交视图并聚焦改动文件列表。
     GitFocusChanges,
     GitRevertChange,
+    /// 打开 Jujutsu (`jj`) 侧栏工作副本视图。
+    ShowJj,
+    /// 显示或隐藏底部 JJ 变更图与操作日志面板。
+    JjShowPanel,
+    /// 刷新 JJ 状态、变更图、书签与操作日志。
+    JjRefresh,
+    /// 在 JJ 中创建新变更（`jj new`）。
+    JjNew,
+    /// 撤销上一次 JJ 操作（`jj undo`）。
+    JjUndo,
+    /// 执行 `jj git fetch`。
+    JjFetch,
+    /// 执行 `jj git push --tracked`。
+    JjPush,
     ToggleTerminal,
     /// 显示或隐藏终端面板，与焦点位置无关。
     ToggleTerminalPanel,

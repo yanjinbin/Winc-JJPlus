@@ -69,6 +69,13 @@ pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
         return;
     }
 
+    if app.panels.sidebar.view == SidebarView::Jj {
+        if let Some(caret) = jj::draw_jj_sidebar(app, frame) {
+            app.ime.cursor = Some(caret);
+        }
+        return;
+    }
+
     if let SidebarView::Plugin(_) = app.panels.sidebar.view {
         let (bar, right) = (
             ContextBar::new(app, frame),
@@ -225,7 +232,7 @@ impl ContextBar {
 
 /// 在第二行左边绘制上下文栏（[`ContextBar`]），右边不超过 `right`；记下项目按钮的位置
 /// （`project_hit`）。
-pub(super) fn draw_context_bar(app: &mut App, frame: &mut Frame<'_>, bar: &ContextBar, right: f32) {
+pub(in crate::view) fn draw_context_bar(app: &mut App, frame: &mut Frame<'_>, bar: &ContextBar, right: f32) {
     let p = &*app.palette;
     let header = app.layout.sidebar_header;
     let clip = header.intersect(app.layout.sidebar);

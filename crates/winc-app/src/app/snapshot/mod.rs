@@ -24,6 +24,8 @@ mod git;
 mod git_layout;
 mod input;
 #[cfg(unix)]
+mod jj;
+#[cfg(unix)]
 mod lsp;
 mod preview;
 #[cfg(unix)]

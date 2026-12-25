@@ -81,6 +81,10 @@ pub enum Hover {
     PluginPanelDivider,
     /// Git 面板中可点击的位置：标题行的标签和按钮、上沿的间距。
     GitPanel(git::panel::PanelHit),
+    /// 侧栏 JJ 视图中的可点击位置。
+    JjSidebar(jj::JjSidebarHit),
+    /// 底部 JJ 面板中的可点击位置。
+    JjPanel(jj::JjPanelHit),
     /// 文件视图中大纲标题行的上沿（上下拖动可调整大纲的高度）。
     OutlineDivider,
     /// 文件树下方第几个插件收缩栏的标题行。
@@ -214,6 +218,21 @@ impl Hover {
                         | git::panel::PanelHit::ToPanel
                         | git::panel::PanelHit::Maximize
                         | git::panel::PanelHit::Hide
+                )
+                | Hover::JjPanel(
+                    jj::JjPanelHit::Refresh
+                        | jj::JjPanelHit::NewChange
+                        | jj::JjPanelHit::Undo
+                        | jj::JjPanelHit::Fetch
+                        | jj::JjPanelHit::Push
+                        | jj::JjPanelHit::Maximize
+                        | jj::JjPanelHit::Hide
+                )
+                | Hover::JjSidebar(
+                    jj::JjSidebarHit::Refresh
+                        | jj::JjSidebarHit::TogglePanel
+                        | jj::JjSidebarHit::NewChange
+                        | jj::JjSidebarHit::Undo
                 )
                 | Hover::Commit(CommitTarget::Generate)
                 | Hover::SidebarButton

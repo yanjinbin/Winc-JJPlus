@@ -61,6 +61,16 @@ pub enum Focus {
     LogBranchSearch,
     /// Git 面板中的日志（面板模式下日志获得焦点时）。
     GitPanel,
+    /// 侧栏 JJ 工作副本视图。
+    JjSidebar,
+    /// 侧栏 JJ 工作副本描述输入框。
+    JjDescription,
+    /// 底部 JJ 变更图与操作日志面板。
+    JjPanel,
+    /// 底部 JJ 面板的 Revset 筛选输入框。
+    JjRevset,
+    /// 底部 JJ 面板详情区的书签输入框。
+    JjBookmark,
     /// 功能对话框（新建工作树）里的输入框。
     Dialog,
     /// 插件运行时输入对话框。
@@ -88,6 +98,8 @@ impl Focus {
             self,
             Focus::Editor
                 | Focus::GitPanel
+                | Focus::JjSidebar
+                | Focus::JjPanel
                 | Focus::Tree
                 | Focus::Results
                 | Focus::SearchDock

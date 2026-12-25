@@ -754,6 +754,7 @@ impl App {
             git_index_only,
             repository,
             git_config,
+            jj: _,
         } = *changes;
         if !self.git_enabled() {
             return;

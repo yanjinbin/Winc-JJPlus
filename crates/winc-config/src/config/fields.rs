@@ -155,6 +155,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     ("terminal", TERMINAL),
     ("vim", VIM),
     ("git", GIT),
+    ("jj", JJ),
     ("ai", AI),
     ("network", NETWORK),
     ("remote", REMOTE),
@@ -840,6 +841,13 @@ const GIT_IGNORED_REPOSITORIES: Field = Field {
             .then(|| string_array_json(&config.git_ignored_repositories))
     },
 };
+
+/// `jj` 一节。
+const JJ: &[Field] = &[
+    bool_field!("enabled", jj_enabled),
+    string_field!("path", jj_path),
+    string_field!("revset", jj_revset),
+];
 
 /// `git` 一节。
 const GIT: &[Field] = &[

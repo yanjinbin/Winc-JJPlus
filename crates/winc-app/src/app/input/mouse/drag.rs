@@ -300,6 +300,7 @@ impl App {
                 self.request_redraw();
             }
             Drag::GitPanelDivider { start, size } => self.drag_git_panel(size - (y - start)),
+            Drag::JjPanelDivider { start, size } => self.drag_jj_panel(size - (y - start)),
             Drag::DebugSplitter(index) => self.drag_debug_splitter(index, x, y),
             Drag::TerminalDivider { dock, start, size } => {
                 // 向上（面板在右侧时向左）拖动使面板变大；按排版允许的范围限制后再记录，

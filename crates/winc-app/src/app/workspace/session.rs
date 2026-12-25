@@ -346,6 +346,7 @@ impl App {
             SidebarView::Files => Focus::Tree,
             SidebarView::Search => Focus::GlobalQuery,
             SidebarView::Commit => self.commit_view_focus(),
+            SidebarView::Jj => Focus::JjSidebar,
             SidebarView::Plugin(_) => Focus::SidebarPage,
         };
         self.set_focus(focus);
@@ -376,6 +377,7 @@ impl App {
         // 目录打开时已查过仓库（`folder_opened`），那时附加的目录还没有恢复，其中的仓库补查一遍。
         if !self.extra_folders().is_empty() {
             self.git_discover();
+            self.jj_discover();
             self.git_scan_repositories();
         }
         // 备份和各标签的文件在后台读：要等备份锁，目录可能在很慢的磁盘上。
@@ -485,6 +487,7 @@ impl App {
     pub(super) fn folder_opened(&mut self) {
         self.prune_config_problems();
         self.reset_folder_views();
+        self.jj_discover();
         self.watch_folder();
         self.set_sidebar(true);
         if self.panels.sidebar.view == SidebarView::Search
@@ -518,6 +521,7 @@ impl App {
         // 窗口名下。
         self.release_folder_lock();
         self.reset_folder_views();
+        self.jj.clear();
         self.watch_folder();
         self.set_sidebar(false);
         self.set_focus(Focus::Editor);

@@ -47,12 +47,14 @@ pub struct Changes {
     /// `.git/config` 或 `.git` 本身是否变了：远程列表、推送/变基配置、提交模板等低频元数据
     /// 仅在此类变化或首次刷新时重新读取。
     pub git_config: bool,
+    /// 某个 `.jj` 本身，或其操作头/工作副本元数据是否变了（`op_heads`、`working_copy`）。
+    pub jj: bool,
 }
 
 impl Changes {
-    /// 是否没有任何变化：没有路径，`.git` 没变，也不需要重新扫描。
+    /// 是否没有任何变化：没有路径，`.git`/`.jj` 没变，也不需要重新扫描。
     pub fn is_empty(&self) -> bool {
-        self.paths.is_empty() && !self.rescan && !self.git
+        self.paths.is_empty() && !self.rescan && !self.git && !self.jj
     }
 }
 
@@ -68,6 +70,7 @@ struct Pending {
     /// `git` 记录的变化所在的 Git 目录。
     git_dirs: HashSet<PathBuf>,
     repository: bool,
+    jj: bool,
     /// 是否超出了系统允许的监视数量且尚未告知用户。
     limit: bool,
     /// 本机的系统监视器是否超出过系统允许的监视数量，或已因出错而停止：有的目录没有监视，
@@ -118,6 +121,8 @@ impl Pending {
                 {
                     self.git_dirs.insert(dir.to_path_buf());
                 }
+            } else if jj_state(&path) {
+                self.jj = true;
             } else if (self.git_dir.as_ref()).is_some_and(|dir| path.starts_with(dir)) {
                 // 公共 Git 目录里的其他文件不是打开的目录里的东西。
             } else if !self.rescan && !hidden(base, &path) {
@@ -145,6 +150,7 @@ impl Pending {
         let due = !self.woken
             && (self.rescan
                 || self.git.is_some()
+                || self.jj
                 || self.limit
                 || self.root_entries_changed
                 || !self.paths.is_empty());
@@ -447,6 +453,7 @@ impl Watcher {
         let git = pending.git.take();
         let git_dirs = pending.git_dirs.drain().collect();
         let repository = std::mem::take(&mut pending.repository);
+        let jj = std::mem::take(&mut pending.jj);
         let root_entries_changed = std::mem::take(&mut pending.root_entries_changed);
         pending.woken = false;
         (
@@ -458,6 +465,7 @@ impl Watcher {
                 git_index_only: git == Some(GitChange::Index),
                 repository,
                 git_config: git == Some(GitChange::Config),
+                jj,
             },
             root_entries_changed,
         )
@@ -522,6 +530,31 @@ fn git_state(path: &Path, own_git_dir: Option<&Path>) -> Option<GitChange> {
         }
         Some("refs") => (!relative.to_string_lossy().ends_with(".lock")).then_some(GitChange::Refs),
         _ => None,
+    }
+}
+
+/// `path` 是否指向 `.jj` 仓库目录本身或其操作头 / 工作副本状态变化。
+fn jj_state(path: &Path) -> bool {
+    if path.file_name() == Some(std::ffi::OsStr::new(".jj")) {
+        return true;
+    }
+    let Some(jj_dir) = path
+        .ancestors()
+        .find(|dir| dir.file_name() == Some(std::ffi::OsStr::new(".jj")))
+    else {
+        return false;
+    };
+    let Ok(relative) = path.strip_prefix(jj_dir) else {
+        return false;
+    };
+    let mut parts = relative.components().map(|c| c.as_os_str());
+    match parts.next().and_then(|c| c.to_str()) {
+        Some("repo") => matches!(
+            parts.next().and_then(|c| c.to_str()),
+            Some("op_heads" | "store")
+        ),
+        Some("working_copy") => true,
+        _ => false,
     }
 }
 

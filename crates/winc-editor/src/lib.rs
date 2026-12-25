@@ -15,6 +15,7 @@ mod document;
 mod editing;
 pub mod git;
 pub mod hex;
+pub mod jj;
 mod navigation;
 pub mod panes;
 mod plugin_events;

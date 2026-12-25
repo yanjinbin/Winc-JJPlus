@@ -1,0 +1,83 @@
+# Jujutsu (jj) 界面文案（简体中文）
+
+jj-unavailable-not-installed = 在 PATH 中找不到 `jj`
+jj-unavailable-not-found = 找不到指定的 `jj` 程序：{ $program }
+jj-unusable = JJ 不可用：{ $error }
+jj-status-unreadable = 无法读取 JJ 工作副本状态
+jj-command-failed = JJ 命令执行失败
+jj-command-timeout = JJ 命令运行超时
+jj-command-cancelled = JJ 命令已取消
+jj-split-no-files = 请至少勾选一个文件再拆分
+jj-bookmark-empty = 书签名不能为空
+
+jj-sidebar-title = Jujutsu
+jj-sidebar-no-repo = 当前目录未发现 .jj 仓库
+jj-sidebar-working-copy = 工作副本 (@)
+jj-sidebar-description-placeholder = 输入当前变更的描述…
+jj-sidebar-describe = 更新描述
+jj-sidebar-new = 新建变更
+jj-sidebar-squash = 压缩
+jj-sidebar-split = 拆分所选
+jj-sidebar-abandon = 放弃
+jj-sidebar-undo = 撤销
+jj-sidebar-fetch = 获取
+jj-sidebar-push = 推送
+jj-sidebar-files = 改动文件
+jj-sidebar-empty = (空变更)
+jj-sidebar-no-description = (无描述)
+jj-sidebar-bookmarks = 书签
+jj-sidebar-no-bookmarks = 暂无书签
+jj-sidebar-conflict = 冲突
+jj-sidebar-divergent = 分叉
+jj-sidebar-immutable = 不可变
+
+jj-panel-title = JJ
+jj-panel-show = 显示 JJ 面板
+jj-panel-hide = 隐藏 JJ 面板
+jj-panel-tab-graph = 变更图
+jj-panel-tab-oplog = 操作日志
+jj-panel-revset-placeholder = Revset 筛选（留空使用默认）
+jj-panel-preset-default = 默认
+jj-panel-preset-mutable = 可变
+jj-panel-preset-all = 全部
+jj-panel-preset-conflicts = 冲突
+jj-panel-preset-bookmarks = 书签
+
+jj-details-change = Change
+jj-details-commit = Commit
+jj-details-author = 作者
+jj-details-files = 改动文件
+jj-details-evolog = 演化历史
+jj-details-interdiff = 跨版本对比
+jj-details-compare-base = 设为对比基准
+jj-details-clear-compare = 清除对比
+jj-details-edit = 编辑此变更
+jj-details-new-child = 基于此新建
+jj-details-squash = 压缩到父节点
+jj-details-rebase-onto-wc = 变基到 @
+jj-details-abandon = 放弃
+jj-details-bookmark = 书签
+jj-details-restore-op = 恢复到此操作
+
+jj-notice-described = 已更新 JJ 变更描述
+jj-notice-new = 已新建 JJ 变更
+jj-notice-edited = 已切换工作副本到所选变更
+jj-notice-squashed = 已压缩变更
+jj-notice-split = 已将选中文件拆分为新变更
+jj-notice-abandoned = 已放弃变更
+jj-notice-undone = 已撤销上一次 JJ 操作
+jj-notice-restored = 已恢复到操作 { $op }
+jj-notice-rebased = 已完成变基
+jj-notice-bookmark-set = 已更新书签 { $name }
+jj-notice-bookmark-deleted = 已删除书签 { $name }
+jj-notice-fetched = 已从 Git 远端获取更新
+jj-notice-pushed = 已推送到 Git 远端
+
+workspace-sidebar-jj = Jujutsu (jj)
+cmd-show-jj = JJ：工作副本
+cmd-jj-show-panel = JJ：切换面板
+cmd-jj-refresh = JJ：刷新
+cmd-jj-new = JJ：新建变更
+cmd-jj-undo = JJ：撤销上一次操作
+cmd-jj-fetch = JJ：Git 获取
+cmd-jj-push = JJ：Git 推送

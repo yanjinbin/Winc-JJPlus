@@ -124,6 +124,10 @@ pub struct Layout {
     pub git_panel: Rect,
     /// 编辑区和 Git 面板之间的间距：上下拖动调整面板的高度。
     pub git_divider: Rect,
+    /// 窗口底部、侧栏和编辑区下方的 Jujutsu (`jj`) 面板；不显示时尺寸为 0。由 `App::relayout` 计算。
+    pub jj_panel: Rect,
+    /// 编辑区和 JJ 面板之间的间距：上下拖动调整面板的高度。
+    pub jj_divider: Rect,
 }
 
 impl Layout {
@@ -266,6 +270,8 @@ impl Layout {
             column: Rect::default(),
             git_panel: Rect::default(),
             git_divider: Rect::default(),
+            jj_panel: Rect::default(),
+            jj_divider: Rect::default(),
         }
     }
 

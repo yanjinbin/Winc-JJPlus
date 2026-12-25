@@ -112,6 +112,7 @@ impl App {
     /// 依次放置 Git 面板和插件面板，在排好侧栏和编辑区之后、放置终端面板之前调用。
     pub(in crate::app) fn place_git_and_plugin_panels(&mut self) {
         self.place_git_panel();
+        self.place_jj_panel();
         self.place_plugin_panel();
     }
 

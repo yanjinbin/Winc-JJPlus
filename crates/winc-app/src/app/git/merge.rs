@@ -250,7 +250,8 @@ impl App {
         let Some(doc) = self.editor.documents.get(index) else {
             return Arc::default();
         };
-        let enabled = self.git_enabled() || self.external_merge(doc.id).is_some();
+        let enabled =
+            self.git_enabled() || self.jj_enabled() || self.external_merge(doc.id).is_some();
         let key = (doc.id, doc.revision);
         if let Some((id, revision, found)) = &self.git.merge.cache
             && (*id, *revision) == key

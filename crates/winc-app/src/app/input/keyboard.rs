@@ -289,6 +289,45 @@ impl App {
             Focus::LogFilter | Focus::LogBranchSearch => self.on_key_log_field(event, &base, cmd),
             Focus::GitPanel if self.log_active() => self.log_key(&event.logical_key),
             Focus::GitPanel => {}
+            Focus::JjSidebar => self.jj_panel_key(&event.logical_key),
+            Focus::JjPanel => self.jj_panel_key(&event.logical_key),
+            Focus::JjDescription => {
+                if matches!(event.logical_key, Key::Named(NamedKey::Enter)) && cmd {
+                    self.jj_save_description();
+                } else if matches!(event.logical_key, Key::Named(NamedKey::Escape)) {
+                    self.set_focus(Focus::JjSidebar);
+                } else if matches!(event.logical_key, Key::Named(NamedKey::Enter)) {
+                    self.edit_field(|field| {
+                        field.insert("\n");
+                        true
+                    });
+                } else {
+                    self.on_key_field(event, &base, cmd);
+                }
+            }
+            Focus::JjRevset => {
+                if matches!(event.logical_key, Key::Named(NamedKey::Enter)) {
+                    self.jj_refresh(false);
+                    self.set_focus(Focus::JjPanel);
+                } else if matches!(event.logical_key, Key::Named(NamedKey::Escape)) {
+                    self.set_focus(Focus::JjPanel);
+                } else {
+                    self.on_key_field(event, &base, cmd);
+                }
+            }
+            Focus::JjBookmark => {
+                if matches!(event.logical_key, Key::Named(NamedKey::Enter)) {
+                    if let Some(id) = self.jj.selected.clone() {
+                        let name = self.jj.bookmark_input.text().to_owned();
+                        self.jj_set_bookmark(name, id);
+                    }
+                    self.set_focus(Focus::JjPanel);
+                } else if matches!(event.logical_key, Key::Named(NamedKey::Escape)) {
+                    self.set_focus(Focus::JjPanel);
+                } else {
+                    self.on_key_field(event, &base, cmd);
+                }
+            }
             Focus::Terminal => self.on_key_terminal(event),
             Focus::TerminalFind => self.on_key_terminal_find(event, &base, cmd),
             Focus::TerminalRename => self.on_key_terminal_rename(event, &base, cmd),
@@ -347,7 +386,7 @@ impl App {
             Focus::Editor if self.markdown_keys() => Context::Markdown,
             // Git 面板中的日志沿用编辑区的键位：日志的命令（如 `F2` 编辑说明）绑定在编辑区上。
             // 编辑文字的命令在面板中不可用，见 `App::action_available`。
-            Focus::Editor | Focus::GitPanel => Context::Editor,
+            Focus::Editor | Focus::GitPanel | Focus::JjPanel | Focus::JjSidebar => Context::Editor,
             Focus::Search => Context::Find,
             Focus::Replace => Context::Replace,
             Focus::Tree => Context::Tree,

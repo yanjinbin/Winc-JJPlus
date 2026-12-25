@@ -264,8 +264,11 @@ impl App {
             } else {
                 CursorIcon::RowResize
             }
-        } else if matches!(self.pointer.drag, Drag::GitPanelDivider { .. })
-            || self.pointer.hover == Hover::GitPanel(crate::app::git::panel::PanelHit::Divider)
+        } else if matches!(
+            self.pointer.drag,
+            Drag::GitPanelDivider { .. } | Drag::JjPanelDivider { .. }
+        ) || self.pointer.hover == Hover::GitPanel(crate::app::git::panel::PanelHit::Divider)
+            || self.pointer.hover == Hover::JjPanel(crate::app::jj::JjPanelHit::Divider)
         {
             CursorIcon::RowResize
         } else if let (Drag::TerminalDivider { dock, .. }, _) | (_, Hover::TerminalDivider(dock)) =

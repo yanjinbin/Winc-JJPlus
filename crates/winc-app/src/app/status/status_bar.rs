@@ -33,6 +33,8 @@ pub enum StatusItem {
     Worktree,
     /// Git 的当前分支：点击弹出系统菜单切换。
     Branch,
+    /// Jujutsu (`jj`) 当前工作副本状态：点击切换底部 JJ 面板。
+    Jj,
     /// 插件面板页面的开关，值为页面在面板页面中的序号（每个面板页面一个，在终端开关左边）。
     PluginPanel(u16),
     /// 调试会话活跃或构建中时的状态入口：点击重新呼出调试面板。
@@ -75,6 +77,9 @@ impl App {
         // 面板开着时点在面板外先关掉它（`click_picker`），再点击一次才展开：点分支名就是开和关。
         if item == StatusItem::Branch {
             return self.open_branch_picker(crate::app::GitAnchor::Status);
+        }
+        if item == StatusItem::Jj {
+            return self.toggle_jj_panel();
         }
         // 工作树多时菜单太长：和分支名一样展开可搜索的选择器，再点一次收起。
         if item == StatusItem::Worktree && self.status_opens_worktree_picker() {
@@ -119,6 +124,7 @@ impl App {
             (
                 StatusItem::Position
                 | StatusItem::Branch
+                | StatusItem::Jj
                 | StatusItem::PluginPanel(_)
                 | StatusItem::Debug
                 | StatusItem::Update

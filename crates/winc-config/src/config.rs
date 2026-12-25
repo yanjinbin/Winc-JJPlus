@@ -474,6 +474,13 @@ pub struct Config {
     pub shortcuts: BTreeMap<String, Vec<String>>,
     /// 是否启用 Git 模块（文件状态、分支、变更视图），默认为否。
     pub git_enabled: Option<bool>,
+    /// 是否启用 Jujutsu (`jj`) 模块，默认为是（仅在包含 `.jj` 的仓库中生效）。
+    pub jj_enabled: Option<bool>,
+    /// `jj` 程序：完整路径，或在 `PATH` 里查找的程序名；未设置时在 `PATH` 里找 `jj`。只用于
+    /// 本机的仓库。
+    pub jj_path: Option<String>,
+    /// JJ 日志面板默认使用的 revset 表达式；未设置时使用 `jj` 自身配置的 `revsets.log`。
+    pub jj_revset: Option<String>,
     /// 发布、推送或同步分支前是否先确认目标远程仓库，默认为是。
     ///
     /// 提示框上勾选「不再询问」后写成 `false`，可在设置中重新打开。

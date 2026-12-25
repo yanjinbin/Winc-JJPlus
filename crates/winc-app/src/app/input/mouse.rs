@@ -144,6 +144,7 @@ impl App {
                 | Drag::TerminalDivider { .. }
                 | Drag::PluginPanelDivider { .. }
                 | Drag::GitPanelDivider { .. }
+                | Drag::JjPanelDivider { .. }
                 | Drag::SplitDivider { .. }
                 | Drag::MarkdownTocDivider { .. }
                 | Drag::PaneDivider { .. }
