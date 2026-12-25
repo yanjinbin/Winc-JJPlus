@@ -9,11 +9,15 @@
 //! 后台读取触发工作副本快照与编辑器写盘互相争锁。
 
 mod discover;
+mod hunk_split;
 mod parse;
+mod review;
 #[cfg(test)]
 mod tests;
 
 pub use discover::{are_repositories, find_root, is_repository};
+pub use hunk_split::{JjHunkLine, JjSplitHunk, apply_selected_hunks, compute_file_hunks};
+pub use review::{JjChangeReview, JjFileReview, JjReviewNote, JjReviewStore};
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};

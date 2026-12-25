@@ -8,6 +8,21 @@ jj-command-failed = JJ command failed
 jj-command-timeout = JJ command timed out
 jj-command-cancelled = JJ command cancelled
 jj-split-no-files = Select at least one file to split
+jj-hunk-split-local-only = Hunk-level split is currently supported for local repositories only
+jj-hunk-split-no-hunks = Select at least one hunk to split
+jj-details-hunks = Split Hunks
+jj-details-review = Review
+jj-hunk-split-apply = Split Hunks
+jj-hunk-split-parallel = Split Parallel
+jj-hunk-split-msg-placeholder = Message for extracted hunks...
+jj-hunk-select-file-hint = Select a file in Files tab to inspect hunks
+jj-review-progress = { $done }/{ $total } reviewed
+jj-review-stale = changed
+jj-review-note-placeholder = Add review note (optional file:line prefix)...
+jj-review-add-note = Add Note
+jj-review-no-notes = No review notes for this change
+jj-drag-rebase-hint = Drop to rebase { $src } -> { $dest } (Shift = with descendants)
+jj-notice-hunk-split = Split selected hunks into new change
 jj-bookmark-empty = Bookmark name cannot be empty
 
 jj-sidebar-title = Jujutsu

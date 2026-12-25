@@ -1097,6 +1097,17 @@ impl App {
                     self.set_focus(focus);
                     self.click_field(x, y);
                 } else {
+                    if let crate::app::jj::JjPanelHit::ChangeRow(i) = hit
+                        && let Some(change) = self.jj.log.get(i)
+                        && !change.immutable
+                    {
+                        self.pointer.drag = Drag::JjChange {
+                            index: i,
+                            start_y: y,
+                            moving: false,
+                            target: None,
+                        };
+                    }
                     self.press_jj_panel(hit);
                 }
             }

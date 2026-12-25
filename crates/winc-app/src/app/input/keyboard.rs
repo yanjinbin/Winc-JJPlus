@@ -328,6 +328,25 @@ impl App {
                     self.on_key_field(event, &base, cmd);
                 }
             }
+            Focus::JjSplitMessage => {
+                if matches!(event.logical_key, Key::Named(NamedKey::Enter)) {
+                    self.jj_apply_hunk_split(false);
+                    self.set_focus(Focus::JjPanel);
+                } else if matches!(event.logical_key, Key::Named(NamedKey::Escape)) {
+                    self.set_focus(Focus::JjPanel);
+                } else {
+                    self.on_key_field(event, &base, cmd);
+                }
+            }
+            Focus::JjReviewNote => {
+                if matches!(event.logical_key, Key::Named(NamedKey::Enter)) {
+                    self.jj_add_review_note();
+                } else if matches!(event.logical_key, Key::Named(NamedKey::Escape)) {
+                    self.set_focus(Focus::JjPanel);
+                } else {
+                    self.on_key_field(event, &base, cmd);
+                }
+            }
             Focus::Terminal => self.on_key_terminal(event),
             Focus::TerminalFind => self.on_key_terminal_find(event, &base, cmd),
             Focus::TerminalRename => self.on_key_terminal_rename(event, &base, cmd),

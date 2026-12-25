@@ -69,7 +69,11 @@ impl App {
             self.jj.panel_full = false;
             if matches!(
                 self.focus,
-                Focus::JjPanel | Focus::JjRevset | Focus::JjBookmark
+                Focus::JjPanel
+                    | Focus::JjRevset
+                    | Focus::JjBookmark
+                    | Focus::JjSplitMessage
+                    | Focus::JjReviewNote
             ) {
                 self.set_focus(Focus::Editor);
             }

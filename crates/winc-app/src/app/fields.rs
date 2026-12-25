@@ -53,6 +53,8 @@ impl App {
             Focus::JjDescription => Some(&mut self.jj.description),
             Focus::JjRevset => Some(&mut self.jj.revset),
             Focus::JjBookmark => Some(&mut self.jj.bookmark_input),
+            Focus::JjSplitMessage => Some(&mut self.jj.split_message),
+            Focus::JjReviewNote => Some(&mut self.jj.review_note),
             Focus::GlobalReplace => Some(&mut self.panels.global.replace),
             Focus::GlobalInclude => Some(&mut self.panels.global.include),
             Focus::GlobalExclude => Some(&mut self.panels.global.exclude),

@@ -116,6 +116,29 @@ impl App {
 
         self.terminal_mouse_up();
         self.release_terminal_tab();
+        if let Drag::JjChange {
+            index,
+            moving,
+            target,
+            ..
+        } = self.pointer.drag
+        {
+            self.pointer.drag = Drag::None;
+            if button == MouseButton::Left
+                && moving
+                && let Some(dest_idx) = target
+                && dest_idx != index
+                && let (Some(src), Some(dest)) = (
+                    self.jj.log.get(index).map(|c| c.commit_id.clone()),
+                    self.jj.log.get(dest_idx).map(|c| c.commit_id.clone()),
+                )
+            {
+                let include_descendants = self.pointer.modifiers.shift_key();
+                self.jj_rebase_onto(src, dest, include_descendants);
+            }
+            self.request_redraw();
+            return;
+        }
         if let Drag::AuxTab { tab, moving, .. } = self.pointer.drag {
             self.pointer.drag = Drag::None;
             let (x, y) = self.pointer.mouse;

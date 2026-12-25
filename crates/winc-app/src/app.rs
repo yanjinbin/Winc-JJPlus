@@ -733,6 +733,13 @@ enum Drag {
         start: f32,
         size: f32,
     },
+    /// 在 JJ DAG 列表中按住变更行并拖拽到另一变更上执行变基（`jj rebase`）。
+    JjChange {
+        index: usize,
+        start_y: f32,
+        moving: bool,
+        target: Option<usize>,
+    },
     /// 按住辅助标签（或文件树下方大纲的标题行）准备拖到另一个辅助栏：按下时的位置；拖出一段
     /// 距离后 `moving` 为真，松开时放进鼠标下的辅助栏（见 [`App::aux_drop_at`]）。
     AuxTab {

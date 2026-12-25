@@ -12,11 +12,13 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use winc_core::Lines;
 use winc_core::graph::{Graph, GraphRow};
 use winc_editor::format::Cancel;
 use winc_editor::jj::{
-    Jj, JjBookmark, JjChange, JjEvologEntry, JjFileChange, JjOpEntry, JjRevisionDetails, JjStatus,
-    JjUnavailable,
+    Jj, JjBookmark, JjChange, JjEvologEntry, JjFileChange, JjOpEntry, JjReviewStore,
+    JjRevisionDetails, JjSplitHunk, JjStatus, JjUnavailable, apply_selected_hunks,
+    compute_file_hunks,
 };
 use winc_editor::shell::Shell;
 use winc_i18n::t;
@@ -79,6 +81,10 @@ pub enum JjDetailsTab {
     /// 当前选中变更的改动文件列表。
     #[default]
     Files,
+    /// 当前选中变更的单个文件块级拆分视图（hunk split）。
+    Hunks,
+    /// `JayJay` 风格的本地评审笔记（按 `change_id` 持久化，跨变基保留）。
+    Review,
     /// 当前选中变更的演化历史（`jj evolog`）。
     Evolog,
     /// 跨版本对比（`compare_base` 到当前选中变更的 interdiff）。
@@ -221,6 +227,26 @@ pub enum JjPanelHit {
     DetailSetBookmark,
     /// 点击详情中的第 `usize` 个改动文件查看并排 Diff。
     DetailFileRow(usize),
+    /// 切换详情中第 `usize` 个改动文件的审阅完成标记。
+    FileReviewToggle(usize),
+    /// 打开详情中第 `usize` 个改动文件的块级拆分（Hunks）视图。
+    FileOpenHunks(usize),
+    /// 勾选/取消勾选第 `usize` 个差异块。
+    HunkToggle(usize),
+    /// 聚焦块级拆分描述输入框。
+    HunkMessageField,
+    /// 执行块级拆分：`false` 为父子顺序拆分，`true` 为 `--parallel` 并行拆分。
+    HunkApply(bool),
+    /// 聚焦评审笔记输入框。
+    ReviewNoteField,
+    /// 添加评审笔记按钮。
+    ReviewAddNote,
+    /// 切换指定 ID 评审笔记的已解决状态。
+    ReviewNoteResolve(u64),
+    /// 删除指定 ID 评审笔记。
+    ReviewNoteDelete(u64),
+    /// 点击评审笔记跳转到对应文件与行号。
+    ReviewNoteJump(u64),
     /// 点击详情中的第 `usize` 个跨版本对比文件查看并排 Interdiff。
     InterdiffFileRow(usize),
     /// 点击演化历史第 `usize` 项（与当前版本对比或选中）。
@@ -254,6 +280,29 @@ struct OpOutcome {
     root: PathBuf,
     notice: String,
     result: Result<String, String>,
+}
+
+/// 单个文件的块级拆分会话状态。
+#[derive(Debug, Clone)]
+pub(crate) struct JjHunkSplitState {
+    /// 正在拆分的变更 `commit_id`。
+    pub rev: String,
+    /// 正在拆分的文件绝对路径。
+    pub path: PathBuf,
+    /// 父版本内容。
+    pub old_text: String,
+    /// 当前版本内容。
+    pub new_text: String,
+    /// 计算出的全部差异块。
+    pub hunks: Vec<JjSplitHunk>,
+    /// 用户勾选准备拆出的差异块序号集合。
+    pub selected: HashSet<usize>,
+}
+
+/// 后台加载单文件差异块的结果。
+struct HunkLoadOutcome {
+    root: PathBuf,
+    result: Result<JjHunkSplitState, String>,
 }
 
 /// JJ 模块的状态。
@@ -302,6 +351,14 @@ pub(crate) struct JjState {
     pub revset: TextField,
     /// 详情区快速设置书签的输入框。
     pub bookmark_input: TextField,
+    /// 块级拆分的提交说明输入框。
+    pub split_message: TextField,
+    /// 评审笔记输入框。
+    pub review_note: TextField,
+    /// 当前仓库的本地代码评审数据（持久化于 `.jj/winc-review.json`）。
+    pub review: JjReviewStore,
+    /// 当前正在查看的块级拆分状态。
+    pub hunk_split: Option<JjHunkSplitState>,
     /// 侧栏滚动量（逻辑像素）。
     pub sidebar_scroll: f32,
     /// DAG 列表滚动量（逻辑像素）。
@@ -328,6 +385,8 @@ pub(crate) struct JjState {
     op_rx: Receiver<OpOutcome>,
     diff_tx: Sender<diff::JjPreparedDiff>,
     diff_rx: Receiver<diff::JjPreparedDiff>,
+    hunk_tx: Sender<HunkLoadOutcome>,
+    hunk_rx: Receiver<HunkLoadOutcome>,
 }
 
 impl Default for JjState {
@@ -336,6 +395,7 @@ impl Default for JjState {
         let (details_tx, details_rx) = channel();
         let (op_tx, op_rx) = channel();
         let (diff_tx, diff_rx) = channel();
+        let (hunk_tx, hunk_rx) = channel();
         Self {
             root: None,
             tool: SharedJj::default(),
@@ -359,6 +419,10 @@ impl Default for JjState {
             checked_files: HashSet::new(),
             revset: TextField::default(),
             bookmark_input: TextField::default(),
+            split_message: TextField::default(),
+            review_note: TextField::default(),
+            review: JjReviewStore::default(),
+            hunk_split: None,
             sidebar_scroll: 0.0,
             graph_scroll: 0.0,
             details_scroll: 0.0,
@@ -376,6 +440,8 @@ impl Default for JjState {
             op_rx,
             diff_tx,
             diff_rx,
+            hunk_tx,
+            hunk_rx,
         }
     }
 }
@@ -407,6 +473,10 @@ impl JjState {
         self.description_dirty = false;
         self.checked_files.clear();
         self.bookmark_input.set_text("");
+        self.split_message.set_text("");
+        self.review_note.set_text("");
+        self.review = JjReviewStore::default();
+        self.hunk_split = None;
         self.panel_open = false;
         self.panel_full = false;
     }
@@ -486,7 +556,8 @@ impl App {
         }
         self.jj.clear();
         self.jj.root = found;
-        if self.jj.root.is_some() {
+        if let Some(root) = self.jj.root.as_deref() {
+            self.jj.review = JjReviewStore::load(root);
             self.jj_refresh(true);
         } else if self.panels.sidebar.view == SidebarView::Jj {
             self.set_sidebar_view(SidebarView::Files);
@@ -751,6 +822,23 @@ impl App {
 
         self.poll_jj_diffs(&mut changed);
 
+        while let Ok(outcome) = self.jj.hunk_rx.try_recv() {
+            if self.jj.root.as_deref() != Some(outcome.root.as_path()) {
+                continue;
+            }
+            changed = true;
+            match outcome.result {
+                Ok(state) => {
+                    self.jj.hunk_split = Some(state);
+                    self.jj.details_tab = JjDetailsTab::Hunks;
+                    self.jj.details_scroll = 0.0;
+                }
+                Err(err) => {
+                    self.notify(NoticeKind::Error, err);
+                }
+            }
+        }
+
         if changed {
             self.relayout();
             self.request_redraw();
@@ -847,9 +935,253 @@ impl App {
 
     /// 将指定变更变基到 `@`。
     pub(in crate::app) fn jj_rebase_onto_wc(&mut self, rev: String) {
+        self.jj_rebase_onto(rev, "@".to_owned(), false);
+    }
+
+    /// 将指定变更 `rev` 变基到 `dest`（`include_descendants` 为真时连同所有后代一起变基 `-s`）。
+    pub(in crate::app) fn jj_rebase_onto(
+        &mut self,
+        rev: String,
+        dest: String,
+        include_descendants: bool,
+    ) {
         self.run_jj_op(t!("jj-notice-rebased").to_owned(), move |jj, root| {
-            jj.rebase(root, &rev, "@", false)
+            jj.rebase(root, &rev, &dest, include_descendants)
         });
+    }
+
+    /// 返回当前正在拖拽的 DAG 变更信息：（源下标、短 change ID、当前悬停目标下标）。
+    pub(crate) fn jj_drag_state(&self) -> Option<(usize, &str, Option<usize>)> {
+        match self.pointer.drag {
+            crate::app::Drag::JjChange {
+                index,
+                moving: true,
+                target,
+                ..
+            } => {
+                let short = self.jj.log.get(index)?.short_change_id().0;
+                Some((index, short, target))
+            }
+            _ => None,
+        }
+    }
+
+    /// 在后台加载选中变更中第 `file_index` 个文件的差异块，进入块级拆分视图。
+    pub(in crate::app) fn jj_open_file_hunks(&mut self, file_index: usize) {
+        let Some(root) = self.jj.root.clone() else {
+            return;
+        };
+        let Some(details) = self.jj.details.clone() else {
+            return;
+        };
+        let Some(file) = details.files.get(file_index).cloned() else {
+            return;
+        };
+        let rev = details.change.commit_id.clone();
+        let parent = details.change.parents.first().cloned();
+        let is_wc = details.change.working_copy;
+        let path = file.path.clone();
+        let from_path = file.from.clone().unwrap_or_else(|| path.clone());
+        let tool = self.jj.tool.clone();
+        let shell = self.format.formatter.shell().clone();
+        let program = self.config.jj_path.clone();
+        let tx = self.jj.hunk_tx.clone();
+
+        self.spawn_blocking_then(UserEvent::JjUpdated, move || {
+            let cancel = Cancel::default();
+            let result = (|| -> Result<JjHunkSplitState, String> {
+                let jj = tool
+                    .resolve(&shell, program.as_deref())
+                    .map_err(|e| t!("jj-unusable", error = e.to_string()))?;
+                let old_bytes = match parent.as_deref() {
+                    Some(p) => jj.file_content(&root, p, &from_path, &cancel)?,
+                    None => None,
+                };
+                let new_bytes = if is_wc {
+                    match winc_backend::fs::read(&path) {
+                        Ok(b) => Some(b),
+                        Err(_) => jj.file_content(&root, &rev, &path, &cancel)?,
+                    }
+                } else {
+                    jj.file_content(&root, &rev, &path, &cancel)?
+                };
+                let old_text = old_bytes
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_default();
+                let new_text = new_bytes
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_default();
+                let hunks = compute_file_hunks(&old_text, &new_text);
+                let mut selected = HashSet::new();
+                if !hunks.is_empty() {
+                    selected.insert(0);
+                }
+                Ok(JjHunkSplitState {
+                    rev,
+                    path,
+                    old_text,
+                    new_text,
+                    hunks,
+                    selected,
+                })
+            })();
+            let _ = tx.send(HunkLoadOutcome { root, result });
+        });
+    }
+
+    /// 执行块级拆分：按勾选的差异块生成中间版本并调用非交互 `jj split -i`。
+    pub(in crate::app) fn jj_apply_hunk_split(&mut self, parallel: bool) {
+        let Some(state) = self.jj.hunk_split.clone() else {
+            return;
+        };
+        if state.selected.is_empty() {
+            self.notify(NoticeKind::Info, t!("jj-hunk-split-no-hunks"));
+            return;
+        }
+        let mut indices: Vec<usize> = state.selected.iter().copied().collect();
+        indices.sort_unstable();
+        let selected_text = apply_selected_hunks(&state.old_text, &state.new_text, &indices);
+        let msg = self.jj.split_message.text().trim().to_owned();
+        self.jj.split_message.set_text("");
+        self.jj.hunk_split = None;
+        self.jj.details_tab = JjDetailsTab::Files;
+        self.run_jj_op(t!("jj-notice-hunk-split").to_owned(), move |jj, root| {
+            jj.split_file_hunks(root, &state.rev, &state.path, &selected_text, &msg, parallel)
+        });
+    }
+
+    /// 计算路径相对当前 JJ 仓库根目录的规范 `/` 路径。
+    pub(crate) fn jj_rel_path(&self, path: &Path) -> String {
+        if let Some(root) = self.jj.root.as_deref()
+            && let Ok(rel) = path.strip_prefix(root)
+        {
+            return rel.to_string_lossy().replace('\\', "/");
+        }
+        winc_editor::display_name(path).into_owned()
+    }
+
+    /// 切换选中变更中第 `file_index` 个文件的审阅完成状态并持久化。
+    pub(in crate::app) fn jj_toggle_file_review(&mut self, file_index: usize) {
+        let Some(root) = self.jj.root.clone() else {
+            return;
+        };
+        let Some(details) = self.jj.details.as_ref() else {
+            return;
+        };
+        let Some(file) = details.files.get(file_index) else {
+            return;
+        };
+        let change_id = details.change.change_id.clone();
+        let commit_id = details.change.commit_id.clone();
+        let rel = self.jj_rel_path(&file.path);
+        self.jj.review.toggle_reviewed(&change_id, &rel, &commit_id);
+        let _ = self.jj.review.save(&root);
+        self.request_redraw();
+    }
+
+    /// 添加一条锚定到当前变更的评审笔记（支持 `path:line 正文` 前缀，否则自动锚定到当前编辑文件与光标行）。
+    pub(in crate::app) fn jj_add_review_note(&mut self) {
+        let Some(root) = self.jj.root.clone() else {
+            return;
+        };
+        let Some(details) = self.jj.details.as_ref() else {
+            return;
+        };
+        let raw = self.jj.review_note.text().trim().to_owned();
+        if raw.is_empty() {
+            return;
+        }
+        let change_id = details.change.change_id.clone();
+        let (rel_path, line, body) = self.parse_review_note_input(&raw, details);
+        self.jj.review.add_note(&change_id, &rel_path, line, &body);
+        self.jj.review_note.set_text("");
+        let _ = self.jj.review.save(&root);
+        self.request_redraw();
+    }
+
+    fn parse_review_note_input(
+        &self,
+        raw: &str,
+        details: &JjRevisionDetails,
+    ) -> (String, usize, String) {
+        // 支持 `src/main.rs:42 note text` 显式锚定写法。
+        if let Some((head, rest)) = raw.split_once(char::is_whitespace)
+            && let Some((path, line_str)) = head.rsplit_once(':')
+            && !path.is_empty()
+            && let Ok(line) = line_str.parse::<usize>()
+        {
+            return (path.to_owned(), line, rest.trim().to_owned());
+        }
+        // 否则自动锚定到当前活动编辑文档及光标所在行。
+        if let Some(doc) = self.editor.active()
+            && let Some(path) = doc.path.as_deref()
+        {
+            let (line, _) = doc.text().pos_to_line_col(doc.selection.head);
+            return (self.jj_rel_path(path), line + 1, raw.to_owned());
+        }
+        let fallback = details
+            .files
+            .first()
+            .map(|f| self.jj_rel_path(&f.path))
+            .unwrap_or_default();
+        (fallback, 0, raw.to_owned())
+    }
+
+    /// 切换指定评审笔记的已解决状态并持久化。
+    pub(in crate::app) fn jj_toggle_review_note(&mut self, id: u64) {
+        let Some(root) = self.jj.root.clone() else {
+            return;
+        };
+        let Some(change_id) = self.jj.details.as_ref().map(|d| d.change.change_id.clone()) else {
+            return;
+        };
+        if self.jj.review.toggle_note_resolved(&change_id, id) {
+            let _ = self.jj.review.save(&root);
+            self.request_redraw();
+        }
+    }
+
+    /// 删除指定评审笔记并持久化。
+    pub(in crate::app) fn jj_delete_review_note(&mut self, id: u64) {
+        let Some(root) = self.jj.root.clone() else {
+            return;
+        };
+        let Some(change_id) = self.jj.details.as_ref().map(|d| d.change.change_id.clone()) else {
+            return;
+        };
+        if self.jj.review.delete_note(&change_id, id) {
+            let _ = self.jj.review.save(&root);
+            self.request_redraw();
+        }
+    }
+
+    /// 点击评审笔记后在编辑区打开对应文件并跳转到锚定行号。
+    pub(in crate::app) fn jj_jump_to_review_note(&mut self, id: u64) {
+        let Some(root) = self.jj.root.clone() else {
+            return;
+        };
+        let Some(change_id) = self.jj.details.as_ref().map(|d| d.change.change_id.clone()) else {
+            return;
+        };
+        let Some(note) = self
+            .jj
+            .review
+            .notes_for(&change_id)
+            .iter()
+            .find(|n| n.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        if note.rel_path.is_empty() {
+            return;
+        }
+        let full = root.join(&note.rel_path);
+        self.open_path(&full);
+        if note.line > 0 {
+            self.goto_line(&note.line.to_string());
+        }
+        self.set_focus(Focus::Editor);
     }
 
     /// 将书签设置或移动到指定变更。
@@ -1047,6 +1379,22 @@ impl App {
                     self.open_jj_revision_diff(parent, details.change.commit_id, file);
                 }
             }
+            JjPanelHit::FileReviewToggle(i) => self.jj_toggle_file_review(i),
+            JjPanelHit::FileOpenHunks(i) => self.jj_open_file_hunks(i),
+            JjPanelHit::HunkToggle(idx) => {
+                if let Some(state) = self.jj.hunk_split.as_mut()
+                    && !state.selected.remove(&idx)
+                {
+                    state.selected.insert(idx);
+                }
+            }
+            JjPanelHit::HunkMessageField => self.set_focus(Focus::JjSplitMessage),
+            JjPanelHit::HunkApply(parallel) => self.jj_apply_hunk_split(parallel),
+            JjPanelHit::ReviewNoteField => self.set_focus(Focus::JjReviewNote),
+            JjPanelHit::ReviewAddNote => self.jj_add_review_note(),
+            JjPanelHit::ReviewNoteResolve(id) => self.jj_toggle_review_note(id),
+            JjPanelHit::ReviewNoteDelete(id) => self.jj_delete_review_note(id),
+            JjPanelHit::ReviewNoteJump(id) => self.jj_jump_to_review_note(id),
             JjPanelHit::InterdiffFileRow(i) => {
                 if let (Some(base), Some(target), Some(file)) = (
                     self.jj.compare_base.clone(),

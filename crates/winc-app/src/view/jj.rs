@@ -4,7 +4,7 @@ use std::path::Path;
 
 use cpui_render::{Font, Stroke};
 use winc_core::graph::GraphRow;
-use winc_editor::jj::{JjChange, JjFileChange, JjFileStatus};
+use winc_editor::jj::{JjChange, JjFileChange, JjFileStatus, JjHunkLine};
 use winc_i18n::t;
 
 use crate::app::jj::panel::PANEL_HEADER;
@@ -714,6 +714,9 @@ fn draw_dag_list(
     let selected_id = app.jj.selected.as_deref();
     let compare_base = app.jj.compare_base.as_deref();
     let focused = app.focus == Focus::JjPanel;
+    let drag = app
+        .jj_drag_state()
+        .map(|(src, short, dst)| (src, short.to_owned(), dst));
 
     for i in first..end {
         let change = &app.jj.log[i];
@@ -724,7 +727,19 @@ fn draw_dag_list(
         }
         let selected = selected_id == Some(change.commit_id.as_str());
         let hovered = app.pointer.hover == Hover::JjPanel(JjPanelHit::ChangeRow(i));
-        if let Some(bg) = row_color(p, selected, focused, hovered) {
+        let is_drag_src = drag.as_ref().is_some_and(|(s, _, _)| *s == i);
+        let is_drag_dst = drag.as_ref().is_some_and(|(_, _, d)| *d == Some(i));
+        if is_drag_dst {
+            frame.rect_clipped(row, RADIUS_ROW, p.accent.alpha(0.22), area);
+            frame.rect_clipped(
+                Rect::new(row.x, row.y, 3.0, row.h),
+                1.5,
+                p.accent,
+                area,
+            );
+        } else if is_drag_src {
+            frame.rect_clipped(row, RADIUS_ROW, p.selected_inactive.alpha(0.5), area);
+        } else if let Some(bg) = row_color(p, selected, focused, hovered) {
             frame.rect_clipped(row, RADIUS_ROW, bg, area);
         }
 
@@ -785,6 +800,18 @@ fn draw_dag_list(
         }
 
         hits.push((row.intersect(area), JjPanelHit::ChangeRow(i)));
+    }
+
+    // 拖拽变基提示条：浮动在 DAG 列表顶部。
+    if let Some((_, src_short, Some(dst_idx))) = drag
+        && let Some(dst) = app.jj.log.get(dst_idx)
+    {
+        let dst_short = dst.short_change_id().0;
+        let banner_text = t!("jj-drag-rebase-hint", src = src_short.as_str(), dest = dst_short);
+        let banner = Rect::new(area.x + 8.0, area.y + 4.0, (area.w - 16.0).max(0.0), 22.0);
+        frame.rect_clipped(banner, RADIUS_ROW, p.accent, area);
+        let shown = ellipsize(frame, &banner_text, app.fonts.ui_small, (banner.w - 12.0).max(0.0));
+        ui_text_small(frame, app, banner.x + 6.0, banner, &shown, Color::hex(0xFFFFFF), area);
     }
 }
 
@@ -989,13 +1016,32 @@ fn draw_change_details(
         y += 6.0;
     }
 
-    // 子标签栏：Files | Evolog | Interdiff。
-    let files_lbl = format!("{} ({})", t!("jj-details-files"), details.files.len());
+    // 子标签栏：Files | Split Hunks | Review | Evolog | Interdiff。
+    let rel_paths: Vec<String> = details.files.iter().map(|f| app.jj_rel_path(&f.path)).collect();
+    let reviewed_n = app
+        .jj
+        .review
+        .reviewed_count(&details.change.change_id, rel_paths.iter().map(String::as_str));
+    let notes_n = app.jj.review.notes_for(&details.change.change_id).len();
+    let files_lbl = if details.files.is_empty() {
+        format!("{} (0)", t!("jj-details-files"))
+    } else {
+        format!(
+            "{} ({} · {})",
+            t!("jj-details-files"),
+            details.files.len(),
+            t!("jj-review-progress", done = reviewed_n, total = details.files.len())
+        )
+    };
+    let hunks_lbl = t!("jj-details-hunks");
+    let review_lbl = format!("{} ({notes_n})", t!("jj-details-review"));
     let evo_lbl = format!("{} ({})", t!("jj-details-evolog"), app.jj.evolog.len());
     let inter_lbl = format!("{} ({})", t!("jj-details-interdiff"), app.jj.interdiff.len());
     let mut tx = left;
     let tabs = [
         (JjDetailsTab::Files, files_lbl.as_str()),
+        (JjDetailsTab::Hunks, hunks_lbl),
+        (JjDetailsTab::Review, review_lbl.as_str()),
         (JjDetailsTab::Evolog, evo_lbl.as_str()),
         (JjDetailsTab::Interdiff, inter_lbl.as_str()),
     ];
@@ -1004,6 +1050,10 @@ fn draw_change_details(
             continue;
         }
         let tw = frame.measure(Font::ui(app.fonts.ui_small), lbl) + 12.0;
+        if tx + tw > left + width && tx > left {
+            tx = left;
+            y += 24.0;
+        }
         let hit = JjPanelHit::DetailsTab(tab);
         draw_pill_button(
             app,
@@ -1034,15 +1084,17 @@ fn draw_change_details(
         JjDetailsTab::Files => {
             let max_s = (details.files.len() as f32 * ROW_H + 8.0 - list_clip.h).max(0.0);
             app.jj.details_scroll = app.jj.details_scroll.clamp(0.0, max_s);
-            draw_detail_file_list(
-                app,
-                frame,
-                &details.files,
-                root.as_deref(),
-                list_clip,
-                hits,
-                JjPanelHit::DetailFileRow,
-            );
+            draw_reviewable_file_list(app, frame, &details, root.as_deref(), list_clip, hits);
+        }
+        JjDetailsTab::Hunks => {
+            if let Some(c) = draw_hunk_split_tab(app, frame, list_clip, hits) {
+                return Some(c);
+            }
+        }
+        JjDetailsTab::Review => {
+            if let Some(c) = draw_review_notes_tab(app, frame, &details.change.change_id, list_clip, hits) {
+                return Some(c);
+            }
         }
         JjDetailsTab::Interdiff => {
             let files = app.jj.interdiff.clone();
@@ -1081,6 +1133,412 @@ fn draw_change_details(
                 hits.push((row.intersect(list_clip), hit));
             }
         }
+    }
+
+    caret
+}
+
+/// 绘制带审阅勾选框与「块级拆分」按钮的变更文件列表。
+fn draw_reviewable_file_list(
+    app: &App,
+    frame: &mut Frame<'_>,
+    details: &winc_editor::jj::JjRevisionDetails,
+    root: Option<&Path>,
+    list_clip: Rect,
+    hits: &mut Vec<(Rect, JjPanelHit)>,
+) {
+    let p = &*app.palette;
+    let mut cy = list_clip.y + 4.0 - app.jj.details_scroll;
+    let mutable = !details.change.immutable;
+    let hunk_lbl = t!("jj-details-hunks");
+    let hunk_w = frame.measure(Font::ui(app.fonts.ui_small), hunk_lbl) + 10.0;
+
+    for (i, file) in details.files.iter().enumerate() {
+        let row = Rect::new(list_clip.x + 6.0, cy, (list_clip.w - 12.0).max(0.0), ROW_H);
+        cy += ROW_H;
+        if row.bottom() <= list_clip.y || row.y >= list_clip.bottom() {
+            continue;
+        }
+        let hovered = matches!(
+            app.pointer.hover,
+            Hover::JjPanel(
+                JjPanelHit::DetailFileRow(idx)
+                    | JjPanelHit::FileReviewToggle(idx)
+                    | JjPanelHit::FileOpenHunks(idx)
+            ) if idx == i
+        );
+        if hovered {
+            frame.rect_clipped(row, RADIUS_ROW, p.hover, list_clip);
+        }
+
+        // 左侧审阅勾选框（按 change_id 持久化）。
+        let rel = app.jj_rel_path(&file.path);
+        let review = app.jj.review.file_review(&details.change.change_id, &rel);
+        let reviewed = review.is_some_and(|r| r.reviewed);
+        let stale = review.is_some_and(|r| r.reviewed && r.commit_id != details.change.commit_id);
+        let chk = Rect::new(row.x + 4.0, row.y + (row.h - 13.0) / 2.0, 13.0, 13.0);
+        frame.rect_clipped(
+            chk,
+            3.0,
+            if reviewed { p.git_added } else { p.separator },
+            list_clip,
+        );
+        if !reviewed {
+            frame.rect_clipped(chk.inset(1.0, 1.0), 2.0, p.editor_bg, list_clip);
+        } else {
+            let (cx, cy_c) = center(chk);
+            frame.stroke(
+                &[
+                    Stroke::Line(cx - 3.0, cy_c, cx - 0.8, cy_c + 2.5),
+                    Stroke::Line(cx - 0.8, cy_c + 2.5, cx + 3.2, cy_c - 2.5),
+                ],
+                1.4,
+                Color::hex(0xFFFFFF),
+                list_clip,
+            );
+        }
+        hits.push((chk.intersect(list_clip), JjPanelHit::FileReviewToggle(i)));
+
+        // 状态字母。
+        let mut buf = [0u8; 4];
+        let letter = file.status.letter().encode_utf8(&mut buf);
+        ui_text_small(
+            frame,
+            app,
+            chk.right() + 6.0,
+            row,
+            letter,
+            status_color(p, file.status),
+            list_clip,
+        );
+
+        // 右侧：可变变更显示块级拆分入口，若文件审阅后又演化则提示 stale。
+        let mut right_limit = row.right() - 4.0;
+        if mutable {
+            let h_rect = Rect::new(right_limit - hunk_w, row.y + 3.0, hunk_w, row.h - 6.0);
+            draw_pill_button(
+                app,
+                frame,
+                h_rect,
+                hunk_lbl,
+                false,
+                app.pointer.hover == Hover::JjPanel(JjPanelHit::FileOpenHunks(i)),
+                false,
+                list_clip,
+                hits,
+                JjPanelHit::FileOpenHunks(i),
+            );
+            right_limit = h_rect.x - 4.0;
+        }
+        if stale {
+            let stale_lbl = t!("jj-review-stale");
+            let sw = frame.measure(Font::ui(app.fonts.ui_small), stale_lbl) + 10.0;
+            draw_badge(app, frame, right_limit - sw, row, stale_lbl, p.warning, list_clip);
+            right_limit -= sw + 4.0;
+        }
+
+        let name_x = chk.right() + 20.0;
+        let display = rel_display(root, &file.path);
+        let avail = (right_limit - name_x).max(0.0);
+        let shown = ellipsize(frame, &display, app.fonts.ui_small, avail);
+        let color = if reviewed && !stale { p.text_muted } else { p.text };
+        ui_text_small(frame, app, name_x, row, &shown, color, list_clip);
+        let row_hit = Rect::new(chk.right() + 2.0, row.y, (right_limit - chk.right() - 2.0).max(0.0), row.h);
+        hits.push((row_hit.intersect(list_clip), JjPanelHit::DetailFileRow(i)));
+    }
+}
+
+/// 绘制块级拆分（Hunk Split）子标签页。
+fn draw_hunk_split_tab(
+    app: &mut App,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    hits: &mut Vec<(Rect, JjPanelHit)>,
+) -> Option<Rect> {
+    let left = area.x + 10.0;
+    let width = (area.w - 20.0).max(0.0);
+    let mut y = area.y + 6.0;
+    let editor_bg = app.palette.editor_bg;
+
+    let Some(state) = app.jj.hunk_split.clone() else {
+        let row = Rect::new(left, y, width, ROW_H);
+        let shown = ellipsize(frame, t!("jj-hunk-select-file-hint"), app.fonts.ui_small, width);
+        ui_text_small(frame, app, left, row, &shown, app.palette.text_dim, area);
+        return None;
+    };
+
+    // 文件标题 + 拆分说明输入 + 拆分 / 并行拆分按钮。
+    let rel = app.jj_rel_path(&state.path);
+    {
+        let hdr = Rect::new(left, y, width, 18.0);
+        let txt = format!("{rel} ({}/{})", state.selected.len(), state.hunks.len());
+        let shown = ellipsize(frame, &txt, app.fonts.ui_small, width);
+        ui_text_small(frame, app, left, hdr, &shown, app.palette.text, area);
+        y += 22.0;
+    }
+
+    let apply_lbl = t!("jj-hunk-split-apply");
+    let par_lbl = t!("jj-hunk-split-parallel");
+    let apply_w = frame.measure(Font::ui(app.fonts.ui_small), apply_lbl) + 12.0;
+    let par_w = frame.measure(Font::ui(app.fonts.ui_small), par_lbl) + 12.0;
+    let msg_w = (width - apply_w - par_w - 2.0 * GAP).max(60.0);
+    let msg_box = Rect::new(left, y, msg_w, 22.0);
+    let focused = app.focus == Focus::JjSplitMessage;
+    field_box(app, frame, msg_box, editor_bg, focused, false);
+    hits.push((msg_box.intersect(area), JjPanelHit::HunkMessageField));
+    let mut field = std::mem::take(&mut app.jj.split_message);
+    let caret = draw_bar_field(
+        app,
+        frame,
+        msg_box.inset(6.0, 0.0),
+        &mut field,
+        t!("jj-hunk-split-msg-placeholder"),
+        focused,
+    );
+    app.jj.split_message = field;
+
+    let r_apply = Rect::new(msg_box.right() + GAP, y, apply_w, 22.0);
+    draw_pill_button(
+        app,
+        frame,
+        r_apply,
+        apply_lbl,
+        false,
+        app.pointer.hover == Hover::JjPanel(JjPanelHit::HunkApply(false)),
+        !state.selected.is_empty(),
+        area,
+        hits,
+        JjPanelHit::HunkApply(false),
+    );
+    let r_par = Rect::new(r_apply.right() + GAP, y, par_w, 22.0);
+    draw_pill_button(
+        app,
+        frame,
+        r_par,
+        par_lbl,
+        false,
+        app.pointer.hover == Hover::JjPanel(JjPanelHit::HunkApply(true)),
+        false,
+        area,
+        hits,
+        JjPanelHit::HunkApply(true),
+    );
+    y += 28.0;
+
+    let list_clip = Rect::new(area.x, y, area.w, (area.bottom() - y).max(0.0));
+    if list_clip.h <= 0.0 {
+        return caret;
+    }
+    let line_h = 16.0;
+    let total_h: f32 = state
+        .hunks
+        .iter()
+        .map(|h| 22.0 + (h.lines.len().min(6) as f32) * line_h + 8.0)
+        .sum();
+    let max_s = (total_h - list_clip.h).max(0.0);
+    app.jj.details_scroll = app.jj.details_scroll.clamp(0.0, max_s);
+
+    let p = &*app.palette;
+    let mut cy = list_clip.y + 2.0 - app.jj.details_scroll;
+    for hunk in &state.hunks {
+        let preview_lines = hunk.lines.len().min(6);
+        let card_h = 22.0 + preview_lines as f32 * line_h + 4.0;
+        let card = Rect::new(left, cy, width, card_h);
+        cy += card_h + 6.0;
+        if card.bottom() <= list_clip.y || card.y >= list_clip.bottom() {
+            continue;
+        }
+        let checked = state.selected.contains(&hunk.index);
+        let hit = JjPanelHit::HunkToggle(hunk.index);
+        let hovered = app.pointer.hover == Hover::JjPanel(hit);
+        let bg = if checked {
+            p.accent.alpha(0.10)
+        } else if hovered {
+            p.hover
+        } else {
+            over(p.editor_bg, p.hover.alpha(0.35))
+        };
+        frame.rect_clipped(card, RADIUS_ROW, bg, list_clip);
+
+        let hdr = Rect::new(card.x + 6.0, card.y + 2.0, card.w - 12.0, 18.0);
+        let chk = Rect::new(hdr.x, hdr.y + 2.5, 13.0, 13.0);
+        frame.rect_clipped(
+            chk,
+            3.0,
+            if checked { p.accent } else { p.separator },
+            list_clip,
+        );
+        if !checked {
+            frame.rect_clipped(chk.inset(1.0, 1.0), 2.0, p.editor_bg, list_clip);
+        } else {
+            let (cx, cy_c) = center(chk);
+            frame.stroke(
+                &[
+                    Stroke::Line(cx - 3.0, cy_c, cx - 0.8, cy_c + 2.5),
+                    Stroke::Line(cx - 0.8, cy_c + 2.5, cx + 3.2, cy_c - 2.5),
+                ],
+                1.4,
+                Color::hex(0xFFFFFF),
+                list_clip,
+            );
+        }
+        ui_text_small(frame, app, chk.right() + 6.0, hdr, &hunk.header, p.accent, list_clip);
+
+        let mut ly = card.y + 22.0;
+        for line in hunk.lines.iter().take(preview_lines) {
+            let lrow = Rect::new(card.x + 8.0, ly, (card.w - 16.0).max(0.0), line_h);
+            let (prefix, text, color) = match line {
+                JjHunkLine::Context(t) => (" ", t.as_str(), p.text_dim),
+                JjHunkLine::Removed(t) => ("-", t.as_str(), p.git_deleted),
+                JjHunkLine::Added(t) => ("+", t.as_str(), p.git_added),
+            };
+            let full = format!("{prefix}{text}");
+            let shown = ellipsize(frame, &full, app.fonts.ui_small, lrow.w);
+            ui_text_small(frame, app, lrow.x, lrow, &shown, color, list_clip);
+            ly += line_h;
+        }
+        hits.push((card.intersect(list_clip), hit));
+    }
+
+    caret
+}
+
+/// 绘制本地评审笔记（Review Notes）子标签页。
+fn draw_review_notes_tab(
+    app: &mut App,
+    frame: &mut Frame<'_>,
+    change_id: &str,
+    area: Rect,
+    hits: &mut Vec<(Rect, JjPanelHit)>,
+) -> Option<Rect> {
+    let left = area.x + 10.0;
+    let width = (area.w - 20.0).max(0.0);
+    let mut y = area.y + 6.0;
+    let editor_bg = app.palette.editor_bg;
+
+    let add_lbl = t!("jj-review-add-note");
+    let add_w = frame.measure(Font::ui(app.fonts.ui_small), add_lbl) + 14.0;
+    let input_box = Rect::new(left, y, (width - add_w - GAP).max(60.0), 22.0);
+    let focused = app.focus == Focus::JjReviewNote;
+    field_box(app, frame, input_box, editor_bg, focused, false);
+    hits.push((input_box.intersect(area), JjPanelHit::ReviewNoteField));
+    let mut field = std::mem::take(&mut app.jj.review_note);
+    let caret = draw_bar_field(
+        app,
+        frame,
+        input_box.inset(6.0, 0.0),
+        &mut field,
+        t!("jj-review-note-placeholder"),
+        focused,
+    );
+    app.jj.review_note = field;
+
+    draw_pill_button(
+        app,
+        frame,
+        Rect::new(input_box.right() + GAP, y, add_w, 22.0),
+        add_lbl,
+        false,
+        app.pointer.hover == Hover::JjPanel(JjPanelHit::ReviewAddNote),
+        true,
+        area,
+        hits,
+        JjPanelHit::ReviewAddNote,
+    );
+    y += 28.0;
+
+    let list_clip = Rect::new(area.x, y, area.w, (area.bottom() - y).max(0.0));
+    if list_clip.h <= 0.0 {
+        return caret;
+    }
+    let notes = app.jj.review.notes_for(change_id).to_vec();
+    let p = &*app.palette;
+    if notes.is_empty() {
+        let row = Rect::new(left, list_clip.y + 4.0, width, ROW_H);
+        ui_text_small(frame, app, left, row, t!("jj-review-no-notes"), p.text_dim, list_clip);
+        return caret;
+    }
+
+    let note_h = 34.0;
+    let max_s = (notes.len() as f32 * (note_h + 4.0) - list_clip.h).max(0.0);
+    app.jj.details_scroll = app.jj.details_scroll.clamp(0.0, max_s);
+    let mut cy = list_clip.y + 2.0 - app.jj.details_scroll;
+    for note in &notes {
+        let row = Rect::new(left, cy, width, note_h);
+        cy += note_h + 4.0;
+        if row.bottom() <= list_clip.y || row.y >= list_clip.bottom() {
+            continue;
+        }
+        let hovered = matches!(
+            app.pointer.hover,
+            Hover::JjPanel(
+                JjPanelHit::ReviewNoteJump(id)
+                    | JjPanelHit::ReviewNoteResolve(id)
+                    | JjPanelHit::ReviewNoteDelete(id)
+            ) if id == note.id
+        );
+        let bg = if hovered {
+            p.hover
+        } else {
+            over(p.editor_bg, p.hover.alpha(0.35))
+        };
+        frame.rect_clipped(row, RADIUS_ROW, bg, list_clip);
+
+        // 左侧已解决勾选框。
+        let chk = Rect::new(row.x + 6.0, row.y + (row.h - 13.0) / 2.0, 13.0, 13.0);
+        frame.rect_clipped(
+            chk,
+            3.0,
+            if note.resolved { p.git_added } else { p.separator },
+            list_clip,
+        );
+        if !note.resolved {
+            frame.rect_clipped(chk.inset(1.0, 1.0), 2.0, p.editor_bg, list_clip);
+        } else {
+            let (cx, cy_c) = center(chk);
+            frame.stroke(
+                &[
+                    Stroke::Line(cx - 3.0, cy_c, cx - 0.8, cy_c + 2.5),
+                    Stroke::Line(cx - 0.8, cy_c + 2.5, cx + 3.2, cy_c - 2.5),
+                ],
+                1.4,
+                Color::hex(0xFFFFFF),
+                list_clip,
+            );
+        }
+        hits.push((chk.intersect(list_clip), JjPanelHit::ReviewNoteResolve(note.id)));
+
+        // 右侧删除按钮。
+        let del = Rect::new(row.right() - 22.0, row.y + (row.h - 18.0) / 2.0, 18.0, 18.0);
+        icons::close(frame, center(del), 6.0, p.text_muted, list_clip);
+        hits.push((del.intersect(list_clip), JjPanelHit::ReviewNoteDelete(note.id)));
+
+        // 中间：第一行锚定位置（`path:line`），第二行笔记正文，点击跳转。
+        let tx = chk.right() + 8.0;
+        let tw = (del.x - tx - 4.0).max(0.0);
+        let anchor = if note.rel_path.is_empty() {
+            t!("jj-details-change").to_owned()
+        } else if note.line > 0 {
+            format!("{}:{}", note.rel_path, note.line)
+        } else {
+            note.rel_path.clone()
+        };
+        let top_row = Rect::new(tx, row.y + 2.0, tw, 15.0);
+        let bot_row = Rect::new(tx, row.y + 17.0, tw, 15.0);
+        let a_shown = ellipsize(frame, &anchor, app.fonts.ui_small, tw);
+        let b_shown = ellipsize(frame, &note.body, app.fonts.ui_small, tw);
+        ui_text_small(frame, app, tx, top_row, &a_shown, p.accent, list_clip);
+        ui_text_small(
+            frame,
+            app,
+            tx,
+            bot_row,
+            &b_shown,
+            if note.resolved { p.text_dim } else { p.text },
+            list_clip,
+        );
+        let jump_rect = Rect::new(tx, row.y, tw, row.h);
+        hits.push((jump_rect.intersect(list_clip), JjPanelHit::ReviewNoteJump(note.id)));
     }
 
     caret

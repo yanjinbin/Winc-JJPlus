@@ -702,6 +702,20 @@ impl App {
                 self.jj_panel_shown() && self.jj.panel_tab == crate::app::jj::JjPanelTab::Graph,
                 &self.jj.bookmark_input,
             ),
+            (
+                Focus::JjSplitMessage,
+                self.jj_panel_shown()
+                    && self.jj.panel_tab == crate::app::jj::JjPanelTab::Graph
+                    && self.jj.details_tab == crate::app::jj::JjDetailsTab::Hunks,
+                &self.jj.split_message,
+            ),
+            (
+                Focus::JjReviewNote,
+                self.jj_panel_shown()
+                    && self.jj.panel_tab == crate::app::jj::JjPanelTab::Graph
+                    && self.jj.details_tab == crate::app::jj::JjDetailsTab::Review,
+                &self.jj.review_note,
+            ),
         ];
 
         visible

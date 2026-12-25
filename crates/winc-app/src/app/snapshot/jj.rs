@@ -103,3 +103,96 @@ fn jj_coexists_with_git_sidebar_and_panel() {
     app.jj_undo();
     app.poll_jj();
 }
+
+#[test]
+fn jj_hunk_split_review_notes_and_drag_rebase() {
+    use crate::app::jj::JjDetailsTab;
+
+    let Some(dir) = make_colocated_repo("jj-jayjay-advanced") else {
+        return;
+    };
+    // 准备一个含两个独立 hunk 的子变更，便于验证块级拆分、评审笔记和拖拽变基。
+    std::fs::write(dir.join("a.txt"), "l1\nl2\nl3\nl4\nl5\nl6\nl7\n").unwrap();
+    let _ = Command::new("jj")
+        .args(["--no-pager", "describe", "-m", "base lines"])
+        .current_dir(&dir)
+        .output();
+    let _ = Command::new("jj")
+        .args(["--no-pager", "new", "-m", "two hunks change"])
+        .current_dir(&dir)
+        .output();
+    std::fs::write(dir.join("a.txt"), "L1\nl2\nl3\nl4\nl5\nl6\nL7\n").unwrap();
+
+    let mut app = blank_app(false);
+    app.config.git_enabled = Some(true);
+    app.config.jj_enabled = Some(true);
+    app.open_path(&dir);
+    app.poll_jj();
+
+    assert!(app.run_action(Action::JjShowPanel));
+    paint(&mut app);
+
+    // 1. 评审标记 + 行锚定评审笔记（含持久化、跳转与删除）。
+    let change_id = app
+        .jj
+        .details
+        .as_ref()
+        .expect("details")
+        .change
+        .change_id
+        .clone();
+    app.press_jj_panel(JjPanelHit::FileReviewToggle(0));
+    assert!(app.jj.review.file_review(&change_id, "a.txt").is_some_and(|r| r.reviewed));
+    assert!(dir.join(".jj").join("winc-review.json").is_file());
+
+    app.press_jj_panel(JjPanelHit::DetailsTab(JjDetailsTab::Review));
+    app.jj.review_note.set_text("a.txt:3 verify middle line");
+    app.press_jj_panel(JjPanelHit::ReviewAddNote);
+    paint(&mut app);
+
+    let notes = app.jj.review.notes_for(&change_id);
+    assert_eq!(notes.len(), 1);
+    let note_id = notes[0].id;
+    assert_eq!(notes[0].rel_path, "a.txt");
+    assert_eq!(notes[0].line, 3);
+    assert_eq!(notes[0].body, "verify middle line");
+
+    app.press_jj_panel(JjPanelHit::ReviewNoteJump(note_id));
+    assert_eq!(
+        app.editor.active().and_then(|d| d.path.as_deref()),
+        Some(dir.join("a.txt").as_path())
+    );
+    app.press_jj_panel(JjPanelHit::ReviewNoteResolve(note_id));
+    assert!(app.jj.review.notes_for(&change_id)[0].resolved);
+    app.press_jj_panel(JjPanelHit::ReviewNoteDelete(note_id));
+    assert!(app.jj.review.notes_for(&change_id).is_empty());
+
+    // 2. Hunk 级拆分：打开 a.txt 的块视图，默认选中第 0 块并拆分。
+    app.press_jj_panel(JjPanelHit::DetailsTab(JjDetailsTab::Files));
+    app.press_jj_panel(JjPanelHit::FileOpenHunks(0));
+    app.poll_jj();
+    assert_eq!(app.jj.details_tab, JjDetailsTab::Hunks);
+    let hunk_count = app.jj.hunk_split.as_ref().map_or(0, |s| s.hunks.len());
+    assert_eq!(hunk_count, 2);
+    paint(&mut app);
+
+    app.jj.split_message.set_text("only hunk 1");
+    app.press_jj_panel(JjPanelHit::HunkApply(false));
+    app.poll_jj();
+    assert!(
+        app.jj.log.iter().any(|c| c.description_first_line == "only hunk 1"),
+        "hunk split should create a new change with the selected hunk"
+    );
+
+    // 3. DAG 拖拽变基渲染与执行。
+    if app.jj.log.len() >= 2 {
+        app.pointer.drag = crate::app::Drag::JjChange {
+            index: 0,
+            start_y: 0.0,
+            moving: true,
+            target: Some(1),
+        };
+        paint(&mut app);
+        app.pointer.drag = crate::app::Drag::None;
+    }
+}

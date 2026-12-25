@@ -148,3 +148,82 @@ fn end_to_end_real_jj_workflow() {
     // Undo
     jj.undo(&dir).unwrap();
 }
+
+#[test]
+fn hunk_split_reconstructs_and_splits_real_repo() {
+    let old = "a\nb\nc\nd\ne\nf\ng\n";
+    let new = "A\nb\nc\nd\ne\nf\nG\n";
+    let hunks = compute_file_hunks(old, new);
+    assert_eq!(hunks.len(), 2);
+
+    let only_first = apply_selected_hunks(old, new, &[0]);
+    assert_eq!(only_first, "A\nb\nc\nd\ne\nf\ng\n");
+    let only_second = apply_selected_hunks(old, new, &[1]);
+    assert_eq!(only_second, "a\nb\nc\nd\ne\nf\nG\n");
+
+    let shell = Shell::default();
+    let Ok(jj) = Jj::find_with(&shell, None) else {
+        return;
+    };
+    let dir = crate::test_util::scratch("jj-hunk-split");
+    let init = std::process::Command::new("jj")
+        .args(["--no-pager", "git", "init", "--colocate"])
+        .current_dir(&dir)
+        .output();
+    if !init.is_ok_and(|o| o.status.success()) {
+        return;
+    }
+
+    std::fs::write(dir.join("f.txt"), old).unwrap();
+    std::fs::write(dir.join("other.txt"), "keep\n").unwrap();
+    jj.describe(&dir, "@", "base").unwrap();
+    jj.new_change(&dir, &[], Some("two hunks")).unwrap();
+    std::fs::write(dir.join("f.txt"), new).unwrap();
+    std::fs::write(dir.join("other.txt"), "changed\n").unwrap();
+    let _ = jj.status(&dir, true, &Cancel::default()).unwrap();
+
+    jj.split_file_hunks(&dir, "@", &dir.join("f.txt"), &only_first, "first hunk", false)
+        .unwrap();
+
+    let parent_f = jj
+        .file_content(&dir, "@-", &dir.join("f.txt"), &Cancel::default())
+        .unwrap()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&parent_f), only_first);
+    let current_f = jj
+        .file_content(&dir, "@", &dir.join("f.txt"), &Cancel::default())
+        .unwrap()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&current_f), new);
+    let parent_other = jj
+        .file_content(&dir, "@-", &dir.join("other.txt"), &Cancel::default())
+        .unwrap()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&parent_other), "keep\n");
+}
+
+#[test]
+fn review_store_round_trips_and_tracks_staleness() {
+    let dir = crate::test_util::scratch("jj-review");
+    std::fs::create_dir_all(dir.join(".jj")).unwrap();
+
+    let mut store = JjReviewStore::default();
+    assert!(store.toggle_reviewed("chg1", "src/main.rs", "commit_v1"));
+    let id = store.add_note("chg1", "src/main.rs", 42, "check error handling");
+    assert_eq!(store.reviewed_count("chg1", ["src/main.rs", "src/lib.rs"]), 1);
+    store.save(&dir).unwrap();
+
+    let loaded = JjReviewStore::load(&dir);
+    assert_eq!(loaded, store);
+    let rev = loaded.file_review("chg1", "src/main.rs").unwrap();
+    assert!(rev.reviewed);
+    assert_eq!(rev.commit_id, "commit_v1");
+    assert_eq!(loaded.notes_for("chg1").len(), 1);
+    assert_eq!(loaded.notes_for("chg1")[0].line, 42);
+
+    let mut store2 = loaded;
+    assert!(store2.toggle_note_resolved("chg1", id));
+    assert!(store2.notes_for("chg1")[0].resolved);
+    assert!(store2.delete_note("chg1", id));
+    assert!(store2.notes_for("chg1").is_empty());
+}

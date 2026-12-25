@@ -71,6 +71,10 @@ pub enum Focus {
     JjRevset,
     /// 底部 JJ 面板详情区的书签输入框。
     JjBookmark,
+    /// 底部 JJ 面板块级拆分的描述输入框。
+    JjSplitMessage,
+    /// 底部 JJ 面板评审笔记输入框。
+    JjReviewNote,
     /// 功能对话框（新建工作树）里的输入框。
     Dialog,
     /// 插件运行时输入对话框。
