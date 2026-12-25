@@ -210,6 +210,7 @@ fn draw_nav(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
                 .terminal
                 .opacity(app.terminal_enabled()),
             SettingsPage::Git => app.motion.module_fx.git.opacity(app.git_enabled()),
+            SettingsPage::Jj => app.motion.module_fx.jj.opacity(app.jj_enabled()),
             SettingsPage::Remote => app.motion.module_fx.remote.opacity(app.remote_enabled()),
             SettingsPage::LanguageServices => app.motion.module_fx.lsp.opacity(app.lsp_enabled()),
             SettingsPage::Debug => app.motion.module_fx.debug.opacity(app.debug_enabled()),
@@ -253,6 +254,7 @@ fn draw_nav_row(
         SettingsPage::LanguageServices => icons::language_server(frame, icon, p.text, layout.nav),
         SettingsPage::Plugins => icons::package(frame, icon, p.text, layout.nav),
         SettingsPage::Git => icons::git(frame, icon, 1.0, p.text, layout.nav),
+        SettingsPage::Jj => icons::jj(frame, icon, 1.0, p.text, layout.nav),
         SettingsPage::Terminal => icons::console(frame, icon, p.text, layout.nav),
         SettingsPage::Debug => icons::bug_scaled(frame, icon, 1.0, p.text, layout.nav),
         SettingsPage::Remote => icons::remote(frame, icon, p.text, layout.nav),
@@ -509,6 +511,16 @@ fn draw_row(
                 Setting::GitModule
                     if app.git_enabled()
                         && let Some(problem) = &app.git.problem =>
+                {
+                    let cy = bottom.y + bottom.h / 2.0;
+                    icons::warning(frame, (x + 6.0, cy), p.warning, clip);
+                    let text = ellipsize(frame, problem, app.fonts.ui_small, room - 18.0);
+                    ui_text_small(frame, app, x + 18.0, bottom, &text, p.warning, clip);
+                }
+                // JJ 模块开着但用不了：说明换成原因。
+                Setting::JjModule
+                    if app.jj_enabled()
+                        && let Some(problem) = &app.jj.problem =>
                 {
                     let cy = bottom.y + bottom.h / 2.0;
                     icons::warning(frame, (x + 6.0, cy), p.warning, clip);
@@ -1066,6 +1078,11 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
         Setting::AiHeader(name) => (app.config.ai_headers.get(name).cloned(), ""),
         Setting::AddAiHeader => (None, t!("settings-ai-header-placeholder")),
         Setting::GitPath => (app.config.git_path.clone(), t!("settings-git-path-auto")),
+        Setting::JjPath => (app.config.jj_path.clone(), t!("settings-jj-path-auto")),
+        Setting::JjRevset => (
+            app.config.jj_revset.clone(),
+            t!("settings-jj-revset-default"),
+        ),
         Setting::LatexPath => (app.config.latex_path.clone(), latex_auto.as_str()),
         Setting::DebugAdapter(name) => (
             app.config.debug_adapters.get(name).cloned(),

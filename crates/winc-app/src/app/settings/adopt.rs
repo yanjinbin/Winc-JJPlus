@@ -69,6 +69,9 @@ impl App {
         }
         let git = old.git_enabled != new.git_enabled;
         let git_program = old.git_path != new.git_path;
+        let jj = old.jj_enabled != new.jj_enabled;
+        let jj_program = old.jj_path != new.jj_path;
+        let jj_revset = old.jj_revset != new.jj_revset;
         let scan_depth = old.repository_scan_depth != new.repository_scan_depth;
         let trust_all = old.git_trust_all_repositories != new.git_trust_all_repositories;
         let forget_credentials = old.git_remember_credentials != Some(false)
@@ -231,6 +234,13 @@ impl App {
             self.git_scan_repositories();
         } else if trust_all {
             self.git_trust_all_changed();
+        }
+        if jj {
+            self.jj_discover();
+        } else if jj_program {
+            self.jj_program_changed();
+        } else if jj_revset {
+            self.jj_revset_changed();
         }
         if forget_credentials {
             crate::app::git::question::forget_credentials();

@@ -158,6 +158,7 @@ impl App {
         // 换了目录或关闭了目录：原来附加的目录不再监视。
         self.watch_extra_folders();
         self.git_folder_changed();
+        self.jj_discover();
         let Some(root) = root.filter(|_| self.link.proxy.is_some()) else {
             return;
         };

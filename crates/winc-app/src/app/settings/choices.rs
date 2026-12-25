@@ -229,6 +229,28 @@ impl App {
         self.request_redraw();
     }
 
+    /// 设置 `jj` 程序的路径；`None` 表示在 `PATH` 里查找。随后重置缓存并刷新。
+    pub(in crate::app) fn set_jj_path(&mut self, path: Option<String>) {
+        if self.config.jj_path == path {
+            return;
+        }
+        self.config.jj_path = path;
+        self.save_config();
+        self.jj_program_changed();
+        self.request_redraw();
+    }
+
+    /// 设置 JJ 变更图默认的 revset 表达式；`None` 表示沿用 `jj` 默认配置。
+    pub(in crate::app) fn set_jj_revset(&mut self, revset: Option<String>) {
+        if self.config.jj_revset == revset {
+            return;
+        }
+        self.config.jj_revset = revset;
+        self.save_config();
+        self.jj_revset_changed();
+        self.request_redraw();
+    }
+
     /// 设置编译 LaTeX 的程序，`None` 表示自动查找。
     pub(in crate::app) fn set_latex_path(&mut self, path: Option<String>) {
         if self.config.latex_path == path {

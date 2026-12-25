@@ -255,6 +255,7 @@ impl App {
         self.refresh_format_on_save_note();
         let modules = winc_layout::Modules {
             git: true,
+            jj: true,
             terminal: true,
             remote: true,
             lsp: true,

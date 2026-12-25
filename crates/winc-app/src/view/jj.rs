@@ -167,6 +167,21 @@ pub(in crate::view) fn draw_jj_sidebar(app: &mut App, frame: &mut Frame<'_>) -> 
         let p = &*app.palette;
         let row = Rect::new(left, y, width, ROW_H);
         ui_text_small(frame, app, left, row, t!("jj-sidebar-no-repo"), p.text_dim, body);
+        if app.editor.root().is_some() {
+            let btn = Rect::new(left, y + ROW_H + 8.0, width, 26.0);
+            draw_pill_button(
+                app,
+                frame,
+                btn,
+                t!("jj-sidebar-init-colocate"),
+                false,
+                app.pointer.hover == Hover::JjSidebar(JjSidebarHit::InitColocate),
+                true,
+                body,
+                &mut hits,
+                JjSidebarHit::InitColocate,
+            );
+        }
         app.hits.jj_sidebar = hits;
         return None;
     }

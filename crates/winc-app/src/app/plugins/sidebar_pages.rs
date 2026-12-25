@@ -39,7 +39,7 @@ impl App {
     pub(in crate::app) fn sidebar_view_count(&self) -> usize {
         winc_layout::BASE_VIEWS.len()
             + usize::from(self.git.root.is_some())
-            + usize::from(self.jj.root.is_some())
+            + usize::from(self.jj_tab_visible())
             + self.contributed_views().len()
     }
 
@@ -53,7 +53,7 @@ impl App {
             .chain(
                 (self.git.root.is_some() || commit > 0.0).then_some((SidebarView::Commit, commit)),
             )
-            .chain((self.jj.root.is_some() || jj > 0.0).then_some((SidebarView::Jj, jj)))
+            .chain((self.jj_tab_visible() || jj > 0.0).then_some((SidebarView::Jj, jj)))
             .chain(self.contributed_views().iter().map(|&v| (v, 1.0)));
         winc_layout::view_tabs(self.layout.sidebar_button, self.layout.sidebar, views)
     }

@@ -401,6 +401,8 @@ pub enum Setting {
     TerminalOptionAsMeta,
     /// Git 模块的开关。
     GitModule,
+    /// JJ 模块的开关（`jj.enabled`）。
+    JjModule,
     /// 发布、推送或同步分支前确认（`git.confirmPush`）。
     GitConfirmPush,
     /// 允许记住 HTTP(S) 密码（`git.rememberCredentials`）。
@@ -446,6 +448,10 @@ pub enum Setting {
     FindInFiles,
     /// `git` 程序的路径（`git.path`）；未设置时在 `PATH` 里查找。
     GitPath,
+    /// `jj` 程序的路径（`jj.path`）；未设置时在 `PATH` 里查找。
+    JjPath,
+    /// JJ 变更图默认的 revset 表达式（`jj.revset`）；未设置时使用 `jj` 默认配置。
+    JjRevset,
     /// 是否在提交视图中用模型生成提交信息（`git.generateCommitMessage`）。
     GitGenerateCommitMessage,
     /// 模型服务的地址（`ai.baseUrl`）；未设置时使用协议的官方地址。
@@ -649,6 +655,8 @@ pub struct SettingsView<'a> {
     pub terminal: f32,
     /// 分类栏中「Git」一项的显示比例，同 [`Self::terminal`]。
     pub git: f32,
+    /// 分类栏中「JJ」一项的显示比例，同 [`Self::terminal`]。
+    pub jj: f32,
     /// 分类栏中「远程」一项的显示比例，同 [`Self::terminal`]。
     pub remote: f32,
     /// 分类栏中「语言服务器」一项的显示比例，同 [`Self::terminal`]。
@@ -778,6 +786,7 @@ impl SettingsLayout {
             listed,
             terminal,
             git,
+            jj,
             remote,
             lsp,
             debug,
@@ -811,6 +820,7 @@ impl SettingsLayout {
         } = nav::NavParts::compute(nav, search_x, nav_top, nav_scroll, |page| match page {
             SettingsPage::Terminal => terminal,
             SettingsPage::Git => git,
+            SettingsPage::Jj => jj,
             SettingsPage::Remote => remote,
             SettingsPage::LanguageServices => lsp,
             SettingsPage::Debug => debug,
@@ -890,6 +900,7 @@ impl SettingsLayout {
         let sections = if searching {
             let modules = Modules {
                 git: git > 0.0,
+                jj: jj > 0.0,
                 terminal: terminal > 0.0,
                 remote: remote > 0.0,
                 lsp: lsp > 0.0,

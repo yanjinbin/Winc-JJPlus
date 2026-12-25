@@ -142,6 +142,8 @@ impl JjRevsetPreset {
 /// 侧栏 JJ 工作副本视图中的可点击目标。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JjSidebarHit {
+    /// 在当前打开的目录中初始化与 Git 共存的 JJ 仓库（`jj git init --colocate`）。
+    InitColocate,
     /// 刷新 JJ 状态。
     Refresh,
     /// 切换底部 JJ DAG 面板。
@@ -564,6 +566,24 @@ impl App {
         }
     }
 
+    /// `jj.path` 变更后重置缓存的客户端并重新刷新。
+    pub(in crate::app) fn jj_program_changed(&mut self) {
+        self.jj.tool = SharedJj::default();
+        self.jj.problem = None;
+        if self.jj.root.is_some() {
+            self.jj_refresh(true);
+        } else if self.jj_enabled() {
+            self.jj_discover();
+        }
+    }
+
+    /// `jj.revset` 变更后重新加载 JJ 变更图。
+    pub(in crate::app) fn jj_revset_changed(&mut self) {
+        if self.jj.root.is_some() {
+            self.jj_refresh(false);
+        }
+    }
+
     /// 收到文件系统变化通知后按需合并调度 JJ 刷新。
     pub(in crate::app) fn jj_paths_changed(
         &mut self,
@@ -603,6 +623,11 @@ impl App {
         }
     }
 
+    /// 侧栏是否显示 JJ 视图图标：JJ 模块启用且已打开目录（含未初始化 `.jj` 时，用于一键初始化）。
+    pub(crate) fn jj_tab_visible(&self) -> bool {
+        self.jj_enabled() && (self.jj.root.is_some() || self.editor.root().is_some())
+    }
+
     /// 切到侧栏 JJ 工作副本视图。
     pub(in crate::app) fn show_jj(&mut self) {
         if !self.jj_enabled() {
@@ -611,7 +636,7 @@ impl App {
         if self.jj.root.is_none() {
             self.jj_discover();
         }
-        if self.jj.root.is_none() {
+        if self.jj.root.is_none() && self.editor.root().is_none() {
             self.notify(NoticeKind::Info, t!("jj-sidebar-no-repo"));
             return;
         }
@@ -620,8 +645,33 @@ impl App {
         }
         self.set_sidebar_view(SidebarView::Jj);
         self.set_focus(Focus::JjSidebar);
-        self.jj_refresh(true);
+        if self.jj.root.is_some() {
+            self.jj_refresh(true);
+        }
         self.request_redraw();
+    }
+
+    /// 在当前打开的目录中初始化与 Git 共存的 JJ 仓库（`jj git init --colocate`）。
+    pub(in crate::app) fn jj_init_colocate(&mut self) {
+        let Some(dir) = self.editor.root().map(Path::to_path_buf) else {
+            return;
+        };
+        let tool = self.jj.tool.clone();
+        let shell = self.format.formatter.shell().clone();
+        let program = self.config.jj_path.clone();
+        let tx = self.jj.op_tx.clone();
+        let notice = t!("jj-notice-initialized").to_owned();
+        self.spawn_blocking_then(UserEvent::JjUpdated, move || {
+            let result = match tool.resolve(&shell, program.as_deref()) {
+                Ok(jj) => jj.git_init_colocate(&dir),
+                Err(e) => Err(t!("jj-unusable", error = e.to_string())),
+            };
+            let _ = tx.send(OpOutcome {
+                root: dir,
+                notice,
+                result,
+            });
+        });
     }
 
     /// 发起后台刷新：读取 `@` 状态、DAG 日志、书签与操作日志。
@@ -800,7 +850,10 @@ impl App {
         }
 
         while let Ok(outcome) = self.jj.op_rx.try_recv() {
-            if self.jj.root.as_deref() != Some(outcome.root.as_path()) {
+            let matches_current = self.jj.root.as_deref() == Some(outcome.root.as_path())
+                || (self.jj.root.is_none()
+                    && self.editor.root() == Some(outcome.root.as_path()));
+            if !matches_current {
                 continue;
             }
             changed = true;
@@ -808,7 +861,11 @@ impl App {
                 Ok(_) => {
                     self.notify(NoticeKind::Info, outcome.notice);
                     self.jj.description_dirty = false;
-                    self.jj_refresh(true);
+                    if self.jj.root.is_none() {
+                        self.jj_discover();
+                    } else {
+                        self.jj_refresh(true);
+                    }
                     // colocated 仓库中 JJ 写操作也会移动 Git HEAD，顺手刷新 Git 状态。
                     if self.git.root.is_some() {
                         self.git_refresh();
@@ -1234,6 +1291,7 @@ impl App {
     /// 处理侧栏 JJ 视图中的点击事件。
     pub(in crate::app) fn press_jj_sidebar(&mut self, hit: JjSidebarHit) {
         match hit {
+            JjSidebarHit::InitColocate => self.jj_init_colocate(),
             JjSidebarHit::Refresh => self.jj_refresh(true),
             JjSidebarHit::TogglePanel => self.toggle_jj_panel(),
             JjSidebarHit::NewChange => self.jj_new_change(None),

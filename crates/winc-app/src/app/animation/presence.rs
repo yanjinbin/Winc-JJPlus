@@ -98,6 +98,8 @@ pub struct ModuleFx {
     pub debug: Presence,
     /// 设置分类栏中的「Git」一项，随 Git 模块出现、消失。
     pub git: Presence,
+    /// 设置分类栏中的「JJ」一项，随 JJ 模块出现、消失。
+    pub jj: Presence,
     /// 状态栏右端问题面板的开关和设置分类栏中的「语言服务器」一项，随语言服务器模块出现、消失。
     pub lsp: Presence,
     /// 状态栏的分支名。
@@ -126,6 +128,7 @@ impl ModuleFx {
             || self.git_panel.moving()
             || self.debug.moving()
             || self.git.moving()
+            || self.jj.moving()
             || self.lsp.moving()
             || self.branch.moving()
             || self.preview.moving()
@@ -139,11 +142,12 @@ impl App {
     /// 和「运行当前文件」是否出现或消失。
     pub(in crate::app) fn track_modules(&mut self) {
         let commit = self.git.root.is_some();
-        let jj_tab = self.jj.root.is_some();
+        let jj_tab = self.jj_tab_visible();
         let jj_panel = self.jj_panel_button();
         let terminal = self.terminal_enabled();
         let remote = self.remote_enabled();
         let git = self.git_enabled();
+        let jj = self.jj_enabled();
         let lsp = self.lsp_enabled();
         let other_terminal = self.other_terminal_button();
         let git_panel = self.git_panel_button();
@@ -162,6 +166,7 @@ impl App {
             || fx.git_panel.shown != git_panel
             || fx.debug.shown != debug
             || fx.git.shown != git
+            || fx.jj.shown != jj
             || fx.lsp.shown != lsp
             || fx.branch.shown != branch
             || fx.preview.shown != preview
@@ -184,6 +189,7 @@ impl App {
         fx.git_panel.track(git_panel, clock);
         fx.debug.track(debug, clock);
         fx.git.track(git, clock);
+        fx.jj.track(jj, clock);
         fx.lsp.track(lsp, clock);
         fx.branch.track(branch, clock);
         if !branch && !fx.branch.moving() {

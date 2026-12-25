@@ -27,6 +27,8 @@ jj-bookmark-empty = Bookmark name cannot be empty
 
 jj-sidebar-title = Jujutsu
 jj-sidebar-no-repo = No .jj repository found in workspace
+jj-sidebar-init-colocate = Initialize JJ (Colocated with Git)
+jj-notice-initialized = Initialized JJ repository (colocated with Git)
 jj-sidebar-working-copy = Working Copy (@)
 jj-sidebar-description-placeholder = Describe working copy change...
 jj-sidebar-describe = Describe
@@ -96,3 +98,13 @@ cmd-jj-new = JJ: New Change
 cmd-jj-undo = JJ: Undo
 cmd-jj-fetch = JJ: Git Fetch
 cmd-jj-push = JJ: Git Push
+
+settings-page-jj = JJ
+settings-group-jj-basics = Basics
+settings-jj-module-desc = Working copy, change graph, operation log, hunk split and review notes for Jujutsu (jj)
+settings-jj-path = JJ Program
+settings-jj-path-auto = Automatic
+settings-jj-path-desc = Found on PATH when empty
+settings-jj-revset = Default Revset
+settings-jj-revset-default = jj default
+settings-jj-revset-desc = Default revset for the change graph; uses jj default when empty

@@ -23,7 +23,7 @@ impl App {
     pub(crate) fn jj_sidebar_shown(&self) -> bool {
         self.panels.sidebar.visible
             && self.panels.sidebar.view == SidebarView::Jj
-            && self.jj.root.is_some()
+            && self.jj_tab_visible()
     }
 
     /// 状态栏是否显示 JJ 面板切换按钮。
@@ -51,10 +51,7 @@ impl App {
                 self.jj_discover();
             }
             if self.jj.root.is_none() {
-                self.notify(
-                    crate::app::NoticeKind::Info,
-                    winc_i18n::t!("jj-sidebar-no-repo"),
-                );
+                self.show_jj();
                 return;
             }
             // 若同时打开 Git 面板会导致编辑区空间不足，先平滑收起 Git 面板，确保互不挤压。

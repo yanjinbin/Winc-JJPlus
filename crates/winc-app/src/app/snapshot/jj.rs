@@ -196,3 +196,42 @@ fn jj_hunk_split_review_notes_and_drag_rebase() {
         app.pointer.drag = crate::app::Drag::None;
     }
 }
+
+/// 设置窗口中单独的 JJ 选项卡（`SettingsPage::Jj`）以及模块页中的 JJ 开关。
+#[test]
+fn jj_settings_page_and_module_toggle() {
+    use winc_layout::{Setting, SettingsPage};
+
+    let mut app = blank_app(false);
+    app.open_settings();
+    app.settings_show_page(SettingsPage::Jj);
+    paint(&mut app);
+
+    let layout = app.settings_layout();
+    assert_eq!(layout.page, SettingsPage::Jj);
+    assert!(layout.pages.iter().any(|(p, _)| *p == SettingsPage::Jj));
+    assert!(layout.row(Setting::JjPath).is_some());
+    assert!(layout.row(Setting::JjRevset).is_some());
+
+    // 编辑 jj.path 与 jj.revset 并验证配置写回与重置。
+    app.set_jj_path(Some("/opt/homebrew/bin/jj".to_owned()));
+    app.set_jj_revset(Some("mutable()".to_owned()));
+    assert_eq!(app.config.jj_path.as_deref(), Some("/opt/homebrew/bin/jj"));
+    assert_eq!(app.config.jj_revset.as_deref(), Some("mutable()"));
+    paint(&mut app);
+
+    app.settings_reset(Setting::JjRevset);
+    assert_eq!(app.config.jj_revset, None);
+
+    // 模块页中关闭 JJ 模块后，JJ 选项卡随之隐藏，再开启后恢复。
+    app.settings_show_page(SettingsPage::Modules);
+    app.settings_toggle(Setting::JjModule);
+    assert!(!app.jj_enabled());
+    assert!(!app.settings_modules().jj);
+    paint(&mut app);
+
+    app.settings_toggle(Setting::JjModule);
+    assert!(app.jj_enabled());
+    assert!(app.settings_modules().jj);
+    paint(&mut app);
+}

@@ -15,7 +15,7 @@ impl App {
                 .motion
                 .module_fx
                 .jj_tab
-                .share(self.jj.root.is_some()),
+                .share(self.jj_tab_visible()),
             _ => 1.0,
         }
     }
@@ -32,7 +32,7 @@ impl App {
                 .motion
                 .module_fx
                 .jj_tab
-                .opacity(self.jj.root.is_some()),
+                .opacity(self.jj_tab_visible()),
             _ => 1.0,
         }
     }

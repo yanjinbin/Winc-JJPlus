@@ -27,6 +27,8 @@ jj-bookmark-empty = 书签名不能为空
 
 jj-sidebar-title = Jujutsu
 jj-sidebar-no-repo = 当前目录未发现 .jj 仓库
+jj-sidebar-init-colocate = 初始化 JJ（与 Git 共存）
+jj-notice-initialized = 已初始化 JJ 仓库（与 Git 共存）
 jj-sidebar-working-copy = 工作副本 (@)
 jj-sidebar-description-placeholder = 输入当前变更的描述…
 jj-sidebar-describe = 更新描述
@@ -96,3 +98,13 @@ cmd-jj-new = JJ：新建变更
 cmd-jj-undo = JJ：撤销上一次操作
 cmd-jj-fetch = JJ：Git 获取
 cmd-jj-push = JJ：Git 推送
+
+settings-page-jj = JJ
+settings-group-jj-basics = 基本
+settings-jj-module-desc = 工作副本、变更图、操作日志、块级拆分与本地评审笔记等 Jujutsu (jj) 功能
+settings-jj-path = JJ 程序
+settings-jj-path-auto = 自动查找
+settings-jj-path-desc = 留空时在 PATH 中查找
+settings-jj-revset = 默认 Revset
+settings-jj-revset-default = 跟随 jj 默认
+settings-jj-revset-desc = 变更图默认使用的 revset 表达式；留空时沿用 jj 默认配置

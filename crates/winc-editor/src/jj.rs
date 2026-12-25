@@ -770,6 +770,15 @@ impl Jj {
         self.operate(root, &["bookmark", "track", &target])
     }
 
+    /// 在目录 `root` 中初始化与 Git 共存的 JJ 仓库（`jj git init --colocate`）。
+    ///
+    /// # Errors
+    ///
+    /// 命令执行失败时返回 `jj` 的错误说明。
+    pub fn git_init_colocate(&self, root: &Path) -> Result<String, String> {
+        self.operate(root, &["git", "init", "--colocate"])
+    }
+
     /// 从 Git 远端拉取更新（`jj git fetch`）。
     ///
     /// # Errors

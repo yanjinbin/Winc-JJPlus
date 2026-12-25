@@ -150,6 +150,7 @@ impl Setting {
             Setting::LspProblems => Some(t!("settings-lsp-problems-desc")),
             Setting::LspInitializeTimeout => Some(t!("settings-lsp-initialize-timeout-desc")),
             Setting::GitModule => Some(t!("settings-git-module-desc")),
+            Setting::JjModule => Some(t!("settings-jj-module-desc")),
             Setting::RemoteModule => Some(t!("settings-remote-module-desc")),
             Setting::LspModule => Some(t!("settings-lsp-module-desc")),
             Setting::PluginsModule => Some(t!("settings-plugins-module-desc")),
@@ -192,6 +193,8 @@ impl Setting {
             Setting::GitScanDepth => Some(t!("settings-git-scan-depth-desc")),
             Setting::GitPullMode => Some(t!("settings-git-pull-desc")),
             Setting::GitPath => Some(t!("settings-git-path-desc")),
+            Setting::JjPath => Some(t!("settings-jj-path-desc")),
+            Setting::JjRevset => Some(t!("settings-jj-revset-desc")),
             Setting::GitGenerateCommitMessage => {
                 Some(t!("settings-git-generate-commit-message-desc"))
             }
