@@ -573,6 +573,40 @@ fn git_tip(app: &App) -> Option<(Rect, String)> {
             };
             Some((rect, label))
         }
+        Hover::JjPanel(hit) => {
+            use crate::app::jj::JjPanelHit;
+            let rect = app.hits.jj_panel.iter().find(|(_, h)| *h == hit)?.0;
+            let label = match hit {
+                JjPanelHit::Refresh => t!("cmd-jj-refresh").to_owned(),
+                JjPanelHit::NewChange => t!("cmd-jj-new").to_owned(),
+                JjPanelHit::Undo => t!("cmd-jj-undo").to_owned(),
+                JjPanelHit::Fetch => t!("cmd-jj-fetch").to_owned(),
+                JjPanelHit::Push => t!("cmd-jj-push").to_owned(),
+                JjPanelHit::Maximize if app.jj.panel_full => {
+                    t!("terminal-restore-panel").to_owned()
+                }
+                JjPanelHit::Maximize => t!("terminal-maximize-panel").to_owned(),
+                JjPanelHit::Hide => {
+                    winc_layout::with_key(t!("jj-panel-hide"), Some(Action::JjShowPanel))
+                }
+                _ => return None,
+            };
+            Some((rect, label))
+        }
+        Hover::JjSidebar(hit) => {
+            use crate::app::jj::JjSidebarHit;
+            let rect = app.hits.jj_sidebar.iter().find(|(_, h)| *h == hit)?.0;
+            let label = match hit {
+                JjSidebarHit::Refresh => t!("cmd-jj-refresh").to_owned(),
+                JjSidebarHit::TogglePanel => {
+                    winc_layout::with_key(t!("jj-panel-show"), Some(Action::JjShowPanel))
+                }
+                JjSidebarHit::NewChange => t!("cmd-jj-new").to_owned(),
+                JjSidebarHit::Undo => t!("cmd-jj-undo").to_owned(),
+                _ => return None,
+            };
+            Some((rect, label))
+        }
         Hover::Commit(target @ CommitTarget::History(HistoryTarget::Log)) => {
             let tip = t!("menu-log-show-in-log");
             let label = winc_layout::with_key(tip, Some(Action::GitShowLog));

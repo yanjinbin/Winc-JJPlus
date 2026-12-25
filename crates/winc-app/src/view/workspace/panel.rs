@@ -98,12 +98,16 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
             SidebarView::Files => icons::files(frame, center(rect), scale, color, clip),
             SidebarView::Search => icons::search(frame, center(rect), scale, color, clip),
             SidebarView::Commit => icons::git(frame, center(rect), scale, color, clip),
+            SidebarView::Jj => icons::jj(frame, center(rect), scale, color, clip),
             SidebarView::Plugin(id) => {
                 app.draw_plugin_view_icon(frame, id, center(rect), color, clip)
             }
         }
         let changed = match view {
             SidebarView::Commit => share >= 1.0 && app.commit_count_text().is_some(),
+            SidebarView::Jj => {
+                share >= 1.0 && (app.jj.change_count() > 0 || app.jj.has_conflict())
+            }
             SidebarView::Plugin(id) => app.plugin_view_badge(id),
             _ => false,
         };

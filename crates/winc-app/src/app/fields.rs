@@ -50,6 +50,11 @@ impl App {
             Focus::Prompt => self.prompt_field_mut(),
             Focus::GlobalQuery => Some(&mut self.panels.global.query),
             Focus::CommitMessage => Some(&mut self.git.commit.message),
+            Focus::JjDescription => Some(&mut self.jj.description),
+            Focus::JjRevset => Some(&mut self.jj.revset),
+            Focus::JjBookmark => Some(&mut self.jj.bookmark_input),
+            Focus::JjSplitMessage => Some(&mut self.jj.split_message),
+            Focus::JjReviewNote => Some(&mut self.jj.review_note),
             Focus::GlobalReplace => Some(&mut self.panels.global.replace),
             Focus::GlobalInclude => Some(&mut self.panels.global.include),
             Focus::GlobalExclude => Some(&mut self.panels.global.exclude),
@@ -82,6 +87,8 @@ impl App {
             Focus::PageField => self.focused_page_field().map(|input| &mut input.field),
             Focus::Editor
             | Focus::GitPanel
+            | Focus::JjSidebar
+            | Focus::JjPanel
             | Focus::Tree
             | Focus::Results
             | Focus::SearchDock
@@ -115,6 +122,12 @@ impl App {
                 }
                 Focus::GlobalQuery | Focus::GlobalInclude | Focus::GlobalExclude => {
                     self.global_changed(false);
+                }
+                Focus::JjDescription => {
+                    self.jj.description_dirty = true;
+                }
+                Focus::JjRevset => {
+                    self.jj_refresh(false);
                 }
                 Focus::SearchDialog | Focus::SearchMask | Focus::SearchExclude => {
                     self.search_dialog_changed(false)

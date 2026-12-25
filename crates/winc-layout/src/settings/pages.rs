@@ -37,6 +37,8 @@ pub enum SettingsPage {
     Plugins,
     /// Git：Git 模块的选项，以及生成提交信息所用的模型服务，模块关闭时不列出。
     Git,
+    /// JJ：Jujutsu (`jj`) 模块的选项，模块关闭时不列出。
+    Jj,
     /// 终端：默认 shell、面板位置、字体、字号、字重和终端行为。
     Terminal,
     /// 调试：各调试适配器在本机的命令；模块关闭时不列出。
@@ -56,6 +58,8 @@ pub enum SettingsPage {
 pub struct Modules {
     /// Git 模块是否开启。
     pub git: bool,
+    /// JJ 模块是否开启。
+    pub jj: bool,
     /// 终端模块是否开启。
     pub terminal: bool,
     /// 远程模块是否开启。
@@ -70,7 +74,7 @@ pub struct Modules {
 
 impl SettingsPage {
     /// 全部分类，顺序与分类栏从上到下的顺序一致。
-    pub const ALL: [SettingsPage; 15] = [
+    pub const ALL: [SettingsPage; 16] = [
         SettingsPage::General,
         SettingsPage::Appearance,
         SettingsPage::Editor,
@@ -79,6 +83,7 @@ impl SettingsPage {
         SettingsPage::Format,
         SettingsPage::LanguageServices,
         SettingsPage::Git,
+        SettingsPage::Jj,
         SettingsPage::Terminal,
         SettingsPage::Debug,
         SettingsPage::Remote,
@@ -92,6 +97,7 @@ impl SettingsPage {
     pub fn listed(modules: Modules) -> impl Iterator<Item = SettingsPage> {
         Self::ALL.into_iter().filter(move |&page| match page {
             SettingsPage::Git => modules.git,
+            SettingsPage::Jj => modules.jj,
             SettingsPage::Terminal => modules.terminal,
             SettingsPage::Remote => modules.remote,
             SettingsPage::LanguageServices => modules.lsp,
@@ -139,6 +145,7 @@ impl SettingsPage {
             SettingsPage::LanguageServices => t!("settings-page-language-services"),
             SettingsPage::Plugins => t!("settings-page-plugins"),
             SettingsPage::Git => t!("settings-page-git"),
+            SettingsPage::Jj => t!("settings-page-jj"),
             SettingsPage::Terminal => t!("settings-page-terminal"),
             SettingsPage::Debug => t!("settings-debug-module"),
             SettingsPage::Remote => t!("settings-page-remote"),
@@ -555,6 +562,10 @@ impl SettingsPage {
                 }
                 groups
             }
+            SettingsPage::Jj => vec![group(
+                t!("settings-group-jj-basics"),
+                vec![S::JjPath, S::JjRevset],
+            )],
             SettingsPage::Remote => {
                 let remote_env = listed.remote_env.iter().map(|&name| S::RemoteEnv(name));
                 let mut sections = vec![
@@ -594,6 +605,7 @@ impl SettingsPage {
             )],
             SettingsPage::Modules => vec![plain(vec![
                 S::GitModule,
+                S::JjModule,
                 S::TerminalModule,
                 S::RemoteModule,
                 S::LspModule,
@@ -899,7 +911,9 @@ impl Setting {
             | S::CommunityStatus
             | S::CommunityRetry
             | S::CommunityPlugin(_) => SettingsPage::Plugins,
+            S::JjPath | S::JjRevset => SettingsPage::Jj,
             S::GitModule
+            | S::JjModule
             | S::TerminalModule
             | S::RemoteModule
             | S::LspModule

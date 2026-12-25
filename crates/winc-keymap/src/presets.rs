@@ -562,6 +562,8 @@ pub(super) const IDEA: &[PresetRow] = &[
     row(GitFocusChanges, Global, &["cmd+0"], &["alt+0"]),
     row(ShowCommit, Global, &["cmd+k"], &["ctrl+k"]),
     row(GitShowLog, Global, &["cmd+9"], &["alt+9"]),
+    row(JjShowPanel, Global, &["cmd+8"], &["alt+8"]),
+    row(ShowJj, Global, &["ctrl+shift+j"], &["ctrl+shift+j"]),
     row(GitRewordCommit, Editor, &["f2"], &["f2"]),
     // 排在编辑提交说明之后：日志中的 F2 编辑提交说明，其余位置转到下一处问题。
     row(LspNextProblem, Editor, &["f2"], &["f2"]),

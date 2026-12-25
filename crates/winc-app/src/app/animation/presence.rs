@@ -82,6 +82,10 @@ pub struct ModuleFx {
     primed: bool,
     /// 视图切换里的「提交」一段。
     pub commit_tab: Presence,
+    /// 视图切换里的「JJ」一段。
+    pub jj_tab: Presence,
+    /// 状态栏右端的 JJ 面板开关。
+    pub jj_panel: Presence,
     /// 状态栏右端的终端开关和设置分类栏中的「终端」一项：二者都随终端模块出现、消失。
     pub terminal: Presence,
     /// 状态栏右端连接远端主机的按钮，随远程模块出现、消失。
@@ -94,6 +98,8 @@ pub struct ModuleFx {
     pub debug: Presence,
     /// 设置分类栏中的「Git」一项，随 Git 模块出现、消失。
     pub git: Presence,
+    /// 设置分类栏中的「JJ」一项，随 JJ 模块出现、消失。
+    pub jj: Presence,
     /// 状态栏右端问题面板的开关和设置分类栏中的「语言服务器」一项，随语言服务器模块出现、消失。
     pub lsp: Presence,
     /// 状态栏的分支名。
@@ -114,12 +120,15 @@ impl ModuleFx {
     /// 是否有东西正在出现或消失。
     pub fn moving(&self) -> bool {
         self.commit_tab.moving()
+            || self.jj_tab.moving()
+            || self.jj_panel.moving()
             || self.terminal.moving()
             || self.remote.moving()
             || self.other_terminal.moving()
             || self.git_panel.moving()
             || self.debug.moving()
             || self.git.moving()
+            || self.jj.moving()
             || self.lsp.moving()
             || self.branch.moving()
             || self.preview.moving()
@@ -133,9 +142,12 @@ impl App {
     /// 和「运行当前文件」是否出现或消失。
     pub(in crate::app) fn track_modules(&mut self) {
         let commit = self.git.root.is_some();
+        let jj_tab = self.jj_tab_visible();
+        let jj_panel = self.jj_panel_button();
         let terminal = self.terminal_enabled();
         let remote = self.remote_enabled();
         let git = self.git_enabled();
+        let jj = self.jj_enabled();
         let lsp = self.lsp_enabled();
         let other_terminal = self.other_terminal_button();
         let git_panel = self.git_panel_button();
@@ -146,12 +158,15 @@ impl App {
         let run_file = self.may_run_active_file();
         let fx = &self.motion.module_fx;
         let changed = fx.commit_tab.shown != commit
+            || fx.jj_tab.shown != jj_tab
+            || fx.jj_panel.shown != jj_panel
             || fx.terminal.shown != terminal
             || fx.remote.shown != remote
             || fx.other_terminal.shown != other_terminal
             || fx.git_panel.shown != git_panel
             || fx.debug.shown != debug
             || fx.git.shown != git
+            || fx.jj.shown != jj
             || fx.lsp.shown != lsp
             || fx.branch.shown != branch
             || fx.preview.shown != preview
@@ -166,12 +181,15 @@ impl App {
         };
         let fx = &mut self.motion.module_fx;
         fx.commit_tab.track(commit, clock);
+        fx.jj_tab.track(jj_tab, clock);
+        fx.jj_panel.track(jj_panel, clock);
         fx.terminal.track(terminal, clock);
         fx.remote.track(remote, clock);
         fx.other_terminal.track(other_terminal, clock);
         fx.git_panel.track(git_panel, clock);
         fx.debug.track(debug, clock);
         fx.git.track(git, clock);
+        fx.jj.track(jj, clock);
         fx.lsp.track(lsp, clock);
         fx.branch.track(branch, clock);
         if !branch && !fx.branch.moving() {

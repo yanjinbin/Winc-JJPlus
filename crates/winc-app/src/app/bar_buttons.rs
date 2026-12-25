@@ -118,7 +118,7 @@ pub(crate) static PLACED: [BuiltinButton; BAR_BUTTONS] = [
 ];
 
 /// 状态栏上的内置按钮，从右向左排列。
-pub(crate) static STATUS: [BuiltinButton; 7] = [
+pub(crate) static STATUS: [BuiltinButton; 8] = [
     BuiltinButton {
         action: Action::Settings,
         bar: ButtonLocation::StatusBar,
@@ -172,6 +172,21 @@ pub(crate) static STATUS: [BuiltinButton; 7] = [
             false => t!("git-panel-show").into(),
         },
         press: Some(App::click_git_panel_button),
+    },
+    BuiltinButton {
+        action: Action::JjShowPanel,
+        bar: ButtonLocation::StatusBar,
+        present: App::jj_panel_button,
+        presence: Some(|fx| &fx.jj_panel),
+        look: |app| {
+            let icon: DrawIcon = |f, at, scale, color, clip| icons::jj(f, at, scale * 0.9, color, clip);
+            ButtonLook::toggle(app, icon, app.jj_panel_shown())
+        },
+        tip: |app| match app.jj_panel_shown() {
+            true => t!("jj-panel-hide").into(),
+            false => t!("jj-panel-show").into(),
+        },
+        press: Some(App::click_jj_panel_button),
     },
     BuiltinButton {
         action: Action::ToggleProblems,

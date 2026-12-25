@@ -544,6 +544,11 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
             .unwrap_or_default();
         branch_items.push((StatusKey::Branch, label, Some(StatusItem::Branch)));
     }
+    if app.jj_enabled()
+        && let Some(jj_label) = app.jj.status_label()
+    {
+        branch_items.push((StatusKey::Jj, jj_label, Some(StatusItem::Jj)));
+    }
     let mut picture_items = Vec::new();
     if let Some(picture) = doc.and_then(|d| d.picture()) {
         if !picture.missing().is_empty() {

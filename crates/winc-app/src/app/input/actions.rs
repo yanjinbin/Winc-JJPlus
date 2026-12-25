@@ -788,6 +788,13 @@ impl App {
             GitRevertChange => self.revert_change_at_caret(),
             ShowCommit => self.show_commit(),
             GitFocusChanges => self.focus_commit_list(),
+            ShowJj => self.show_jj(),
+            JjShowPanel => self.toggle_jj_panel(),
+            JjRefresh => self.jj_refresh(true),
+            JjNew => self.jj_new_change(None),
+            JjUndo => self.jj_undo(),
+            JjFetch => self.jj_fetch(),
+            JjPush => self.jj_push(None),
             ShowOutline => self.show_outline(),
             ToggleProblems => self.click_problems_button(),
             OpenInBrowser => self.open_in_browser(),
@@ -1227,6 +1234,7 @@ impl App {
             SidebarView::Files => Focus::Tree,
             SidebarView::Search => Focus::GlobalQuery,
             SidebarView::Commit => self.commit_view_focus(),
+            SidebarView::Jj => Focus::JjSidebar,
             SidebarView::Plugin(_) => Focus::SidebarPage,
         };
         self.set_focus(focus);

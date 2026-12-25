@@ -394,6 +394,13 @@ impl Action {
             GitRevertChange => {
                 "githuigunguangbiaochudegenggai githggbcdgg huigunguangbiaochudegenggai hggbcdgg"
             }
+            ShowJj => "jjgongzuofuben jjgzfb jujutsu",
+            JjShowPanel => "jjqiehuanmianban jjqhmb jjbiangengtu jjbgt",
+            JjRefresh => "jjshuaxin jjsx",
+            JjNew => "jjxinjianbiangeng jjxjbg",
+            JjUndo => "jjchexiao jjcx",
+            JjFetch => "jjgitfetch jjhuoqu jjhq",
+            JjPush => "jjgitpush jjtuisong jjts",
             ToggleTerminal => "jujiaohuoyincangzhongduan jjhyczd",
             ToggleTerminalPanel => {
                 "zhongduanxianshihuoyincangmianban zdxshycmb xianshihuoyincangmianban xshycmb"

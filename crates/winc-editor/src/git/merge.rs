@@ -128,27 +128,31 @@ impl Status {
 pub struct Conflict {
     /// `<<<<<<<` 那一行。
     pub start: usize,
-    /// `|||||||` 那一行（共同祖先的版本从下一行开始）；没有时为 `None`。
+    /// `|||||||` 或 JJ `-------` 那一行（共同祖先的版本从下一行开始）；没有时为 `None`。
     pub base: Option<usize>,
-    /// `=======` 那一行。
+    /// `=======` 或 JJ 第二个 `+++++++` 那一行。
     pub middle: usize,
     /// `>>>>>>>` 那一行。
     pub end: usize,
-    /// 当前这一侧的名字（`<<<<<<< HEAD` 里的 `HEAD`）。
+    /// 当前这一侧的名字（`<<<<<<< HEAD` 里的 `HEAD` 或 JJ 冲突的第一侧说明）。
     pub ours_label: String,
-    /// 对方的名字（`>>>>>>> feature` 里的 `feature`）。
+    /// 对方的名字（`>>>>>>> feature` 里的 `feature` 或 JJ 冲突的第二侧说明）。
     pub theirs_label: String,
+    /// 当前这一侧内容的起始行；Git 冲突为 `start + 1`，JJ 冲突会跳过 `%%%%%%%`/`\\\\\\\`/`+++++++` 头部行。
+    pub ours_start: usize,
+    /// 是否为 JJ 的 diff 风格冲突（`%%%%%%%` 段内的行以 `-`/`+`/` ` 开头）。
+    pub jj_diff: bool,
 }
 
 impl Conflict {
-    /// 整段，连同四条（或三条）标记行。
+    /// 整段，连同所有标记行。
     pub fn lines(&self) -> Range<usize> {
         self.start..self.end + 1
     }
 
     /// 当前这一侧的行。
     pub fn ours(&self) -> Range<usize> {
-        self.start + 1..self.base.unwrap_or(self.middle)
+        self.ours_start..self.base.unwrap_or(self.middle)
     }
 
     /// 对方的行。
@@ -158,7 +162,10 @@ impl Conflict {
 
     /// `line` 是不是这一段的标记行。
     pub fn is_marker(&self, line: usize) -> bool {
-        line == self.start || line == self.middle || line == self.end || Some(line) == self.base
+        (line >= self.start && line < self.ours_start)
+            || line == self.middle
+            || line == self.end
+            || Some(line) == self.base
     }
 }
 
@@ -254,44 +261,139 @@ pub fn file_has_conflicts(path: &Path) -> bool {
     !find_conflicts(&text).is_empty()
 }
 
+/// 解析进行中的冲突段状态（支持 Git 标记与 JJ diff / snapshot 冲突标记）。
+struct OpenConflict {
+    start: usize,
+    ours_start: usize,
+    base: Option<usize>,
+    middle: Option<usize>,
+    ours_label: String,
+    theirs_label: String,
+    jj_diff: bool,
+    jj_snapshot_first_plus: bool,
+}
+
 /// 返回 `text` 中按位置排列的各段冲突；标记不成对（例如只有 `<<<<<<<`）的不计入。
 ///
-/// 每次修改都要调用：先在 rope 的各块上找 `<<<<<<<`，没有就没有冲突。有标记时同样用 memmem
-/// 找出四种标记的位置，只确认落在行首的行；逐行检查每行要查一次 rope 的树，标记行却只占极少数。
+/// 同时支持 Git（`<<<<<<<` / `|||||||` / `=======` / `>>>>>>>`）与 Jujutsu（`%%%%%%%` /
+/// `\\\\\\\` / `+++++++` / `-------`）冲突标记。
 pub fn find_conflicts(text: &Rope) -> Vec<Conflict> {
     let mut found = Vec::new();
     let Some(first) = first_open_marker(text) else {
         return found;
     };
     let first_line = text.byte_to_line(first);
-    // 正在读的一段：`<<<<<<<` 的行号和名字，读到的 `|||||||`、`=======`。
-    let mut open: Option<(usize, String, Option<usize>, Option<usize>)> = None;
+    let mut open: Option<OpenConflict> = None;
     for i in marker_lines(text, first) {
         if i < first_line {
             continue;
         }
-        // 只有真的标记行才复制名字。
         match marker(text.line(i)) {
-            Some(('<', label)) => open = Some((i, label_text(label), None, None)),
+            Some(('<', label)) => {
+                open = Some(OpenConflict {
+                    start: i,
+                    ours_start: i + 1,
+                    base: None,
+                    middle: None,
+                    ours_label: label_text(label),
+                    theirs_label: String::new(),
+                    jj_diff: false,
+                    jj_snapshot_first_plus: false,
+                });
+            }
             Some(('|', _)) => {
-                if let Some((_, _, base @ None, None)) = open.as_mut() {
-                    *base = Some(i);
+                if let Some(c) = open.as_mut()
+                    && c.base.is_none()
+                    && c.middle.is_none()
+                {
+                    c.base = Some(i);
                 }
             }
             Some(('=', _)) => {
-                if let Some((_, _, _, middle @ None)) = open.as_mut() {
-                    *middle = Some(i);
+                if let Some(c) = open.as_mut()
+                    && c.middle.is_none()
+                {
+                    c.middle = Some(i);
+                }
+            }
+            Some(('%', label)) => {
+                if let Some(c) = open.as_mut()
+                    && c.middle.is_none()
+                    && !c.jj_snapshot_first_plus
+                {
+                    c.jj_diff = true;
+                    c.ours_start = i + 1;
+                    let text = label_text(label);
+                    if !text.is_empty() {
+                        c.ours_label = text;
+                    }
+                }
+            }
+            Some(('\\', label)) => {
+                if let Some(c) = open.as_mut()
+                    && c.jj_diff
+                    && c.middle.is_none()
+                    && i == c.ours_start
+                {
+                    c.ours_start = i + 1;
+                    let text = label_text(label);
+                    let cleaned = text.strip_prefix("to:").map_or(text.as_str(), str::trim);
+                    if !cleaned.is_empty() {
+                        c.ours_label = cleaned.to_owned();
+                    }
+                }
+            }
+            Some(('-', _)) => {
+                if let Some(c) = open.as_mut()
+                    && c.jj_snapshot_first_plus
+                    && c.base.is_none()
+                    && c.middle.is_none()
+                {
+                    c.base = Some(i);
+                }
+            }
+            Some(('+', label)) => {
+                if let Some(c) = open.as_mut()
+                    && c.middle.is_none()
+                {
+                    let text = label_text(label);
+                    if c.jj_diff {
+                        c.middle = Some(i);
+                        if !text.is_empty() {
+                            c.theirs_label = text;
+                        }
+                    } else if !c.jj_snapshot_first_plus && i == c.start + 1 {
+                        c.jj_snapshot_first_plus = true;
+                        c.ours_start = i + 1;
+                        if !text.is_empty() {
+                            c.ours_label = text;
+                        }
+                    } else if c.jj_snapshot_first_plus {
+                        c.middle = Some(i);
+                        if !text.is_empty() {
+                            c.theirs_label = text;
+                        }
+                    }
                 }
             }
             Some(('>', label)) => {
-                if let Some((start, ours, base, Some(middle))) = open.take() {
+                if let Some(c) = open.take()
+                    && let Some(middle) = c.middle
+                {
+                    let theirs_label = if c.theirs_label.is_empty() {
+                        label_text(label)
+                    } else {
+                        c.theirs_label
+                    };
                     found.push(Conflict {
-                        start,
-                        base,
+                        start: c.start,
+                        base: c.base,
                         middle,
                         end: i,
-                        ours_label: ours,
-                        theirs_label: label_text(label),
+                        ours_label: c.ours_label,
+                        theirs_label,
+                        ours_start: c.ours_start.min(middle),
+                        jj_diff: c.jj_diff,
                     });
                 }
             }
@@ -304,14 +406,24 @@ pub fn find_conflicts(text: &Rope) -> Vec<Conflict> {
 /// 冲突开头的标记。
 const OPEN: &[u8] = b"<<<<<<<";
 
-/// 返回字节偏移 `from` 起、行首是七个同样的标记符号（`<`、`|`、`=`、`>`）的行号，升序、
+/// 返回字节偏移 `from` 起、行首是七个同样的标记符号（Git 或 JJ 冲突标记）的行号，升序、
 /// 不重复。
 ///
-/// 在 rope 的各块上用 memmem 找四种标记，跨块的标记靠上一块末尾留下的几个字节接上；标记行
+/// 在 rope 的各块上用 memmem 找标记，跨块的标记靠上一块末尾留下的几个字节接上；标记行
 /// 后面的内容是否合乎格式由 [`marker`] 判断。
 fn marker_lines(text: &Rope, from: usize) -> Vec<usize> {
     const KEEP: usize = OPEN.len() - 1;
-    let finders = [b"<<<<<<<", b"|||||||", b"=======", b">>>>>>>"].map(memchr::memmem::Finder::new);
+    let finders = [
+        b"<<<<<<<",
+        b"|||||||",
+        b"=======",
+        b">>>>>>>",
+        b"%%%%%%%",
+        b"\\\\\\\\\\\\\\",
+        b"+++++++",
+        b"-------",
+    ]
+    .map(memchr::memmem::Finder::new);
     let mut lines = Vec::new();
     let mut check = |at: usize| {
         let line = text.byte_to_line(at);
@@ -375,21 +487,26 @@ fn first_open_marker(text: &Rope) -> Option<usize> {
 
 /// `line` 是标记行时返回（符号，后面的名字，不含换行符）。
 ///
-/// 标记是行首七个同样的符号（`<`、`|`、`=`、`>`），后面要么没有内容，要么是一个空格加名字；
-/// `=======` 后面不能有内容。名字末尾的换行符不计入。
+/// 标记是行首至少七个同样的符号（Git `<` `|` `=` `>` 或 JJ `%` `\` `+` `-`），后面要么没有内容，
+/// 要么是一个空格加名字；`=======` 后面不能有内容。名字末尾的换行符不计入。
 fn marker(line: RopeSlice<'_>) -> Option<(char, RopeSlice<'_>)> {
     let first = line.get_char(0)?;
-    if !matches!(first, '<' | '|' | '=' | '>')
-        || line.len_chars() < 7
-        || !line.chars().take(7).all(|c| c == first)
-    {
+    if !matches!(first, '<' | '|' | '=' | '>' | '%' | '\\' | '+' | '-') || line.len_chars() < 7 {
+        return None;
+    }
+    let count = line.chars().take_while(|&c| c == first).count();
+    if count < 7 {
+        return None;
+    }
+    // Git 标记恰好 7 个，JJ 冲突嵌套时可超过 7 个同样字符。
+    if matches!(first, '|' | '=') && count != 7 {
         return None;
     }
     let mut end = line.len_chars();
-    while end > 7 && matches!(line.char(end - 1), '\n' | '\r') {
+    while end > count && matches!(line.char(end - 1), '\n' | '\r') {
         end -= 1;
     }
-    let rest = line.slice(7..end);
+    let rest = line.slice(count..end);
     match rest.get_char(0) {
         None => Some((first, rest)),
         Some(' ') if first != '=' => Some((first, rest.slice(1..))),
@@ -405,22 +522,45 @@ fn label_text(label: RopeSlice<'_>) -> String {
 
 /// 按 `pick` 解决 `conflict` 时换上去的文本，各行保留原来的换行符。
 pub fn resolution(text: &Rope, conflict: &Conflict, pick: Pick) -> String {
-    let take = |range: Range<usize>, out: &mut String| {
+    let take_raw = |range: Range<usize>, out: &mut String| {
         for line in range {
             out.extend(text.line(line).chunks());
         }
     };
+    let take_ours = |out: &mut String| {
+        if !conflict.jj_diff {
+            take_raw(conflict.ours(), out);
+            return;
+        }
+        // JJ diff 风格段中 `-` 行属于 base，`+` 和 ` ` 行组成第一侧版本（去掉 1 字符前缀）。
+        for line_idx in conflict.ours() {
+            let line = text.line(line_idx);
+            match line.get_char(0) {
+                Some('-') => {}
+                Some('+' | ' ') => {
+                    for chunk in line.slice(1..).chunks() {
+                        out.push_str(chunk);
+                    }
+                }
+                _ => {
+                    for chunk in line.chunks() {
+                        out.push_str(chunk);
+                    }
+                }
+            }
+        }
+    };
     let mut out = String::new();
     match pick {
-        Pick::Ours => take(conflict.ours(), &mut out),
-        Pick::Theirs => take(conflict.theirs(), &mut out),
+        Pick::Ours => take_ours(&mut out),
+        Pick::Theirs => take_raw(conflict.theirs(), &mut out),
         Pick::Both => {
-            take(conflict.ours(), &mut out);
+            take_ours(&mut out);
             // 当前那一段的最后一行没有换行符（位于文件末尾）时补一个，避免两段连成一行。
             if !out.is_empty() && !out.ends_with('\n') {
                 out.push('\n');
             }
-            take(conflict.theirs(), &mut out);
+            take_raw(conflict.theirs(), &mut out);
         }
     }
     out

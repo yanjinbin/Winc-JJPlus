@@ -61,6 +61,14 @@ pub(crate) enum ScrollTarget {
     LogRail,
     /// Git 面板中日志的提交列表（面板模式）；编辑区模式下提交列表按编辑区的文档滚动。
     GitPanel,
+    /// 侧栏 JJ 工作副本视图的改动与书签列表。
+    JjSidebar,
+    /// 底部 JJ 面板的 DAG 变更列表。
+    JjGraph,
+    /// 底部 JJ 面板右侧详情列表（文件/演化/跨版本对比）。
+    JjDetails,
+    /// 底部 JJ 面板的操作日志列表。
+    JjOpLog,
     /// 从日志打开的差异左侧的文件栏。
     LogFiles,
     /// 终端面板的标签条。
@@ -168,6 +176,21 @@ impl App {
         {
             return ScrollTarget::TerminalFind(self.field_at(x, y) == Some(Focus::TerminalFind));
         }
+        // JJ 面板最大化时盖在侧栏、编辑区和终端上面：先于它们判断。
+        if self.in_jj_panel(x, y) {
+            return match self.jj.panel_tab {
+                crate::app::jj::JjPanelTab::OpLog => ScrollTarget::JjOpLog,
+                crate::app::jj::JjPanelTab::Graph => {
+                    let card = self.layout.jj_panel;
+                    let split = card.x + (card.w * 0.58).clamp(240.0, (card.w - 220.0).max(240.0));
+                    if x > split {
+                        ScrollTarget::JjDetails
+                    } else {
+                        ScrollTarget::JjGraph
+                    }
+                }
+            };
+        }
         // Git 面板最大化时盖在侧栏、编辑区和终端上面：先于它们判断。
         if self.in_git_panel(x, y) {
             let parts = self.log_parts();
@@ -211,6 +234,8 @@ impl App {
         }
         if l.tabs.contains(x, y) {
             ScrollTarget::Tabs
+        } else if self.jj_sidebar_shown() && l.sidebar.contains(x, y) {
+            ScrollTarget::JjSidebar
         } else if self.commit_shown() && self.commit_parts().message.contains(x, y) {
             ScrollTarget::CommitMessage
         } else if self.commit_shown() && in_list(self) {
@@ -402,6 +427,18 @@ impl App {
             }
             ScrollTarget::Editor(id) => self.scroll_editor_by_pixels(id, sx, sy),
             ScrollTarget::GitPanel => self.scroll_panel_log(dy),
+            ScrollTarget::JjSidebar => {
+                self.jj.sidebar_scroll = (self.jj.sidebar_scroll + dy).max(0.0);
+            }
+            ScrollTarget::JjGraph => {
+                self.jj.graph_scroll = (self.jj.graph_scroll + dy).max(0.0);
+            }
+            ScrollTarget::JjDetails => {
+                self.jj.details_scroll = (self.jj.details_scroll + dy).max(0.0);
+            }
+            ScrollTarget::JjOpLog => {
+                self.jj.oplog_scroll = (self.jj.oplog_scroll + dy).max(0.0);
+            }
             ScrollTarget::Picker
             | ScrollTarget::Commit
             | ScrollTarget::CommitHistory

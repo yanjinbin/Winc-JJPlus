@@ -244,6 +244,7 @@ impl App {
         self.write_back_project();
         self.remember_workspace();
         self.git_discover();
+        self.jj_discover();
         self.git_scan_repositories();
         self.index_folder();
         self.remember_session();

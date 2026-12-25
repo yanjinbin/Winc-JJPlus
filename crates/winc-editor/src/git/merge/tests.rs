@@ -93,3 +93,52 @@ fn three_files_merge_with_marked_conflicts() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn parses_and_resolves_jj_diff_and_snapshot_conflicts() {
+    let diff_style = Rope::from_str(
+        "line1\n\
+<<<<<<< conflict 1 of 1\n\
+%%%%%%% diff from: oqznxruv c2d04507 \"base\"\n\
+\\\\\\\\\\\\\\        to: mknwvssv e464db34 \"sideA\"\n\
+-line2\n\
++sideA\n\
+ ctx\n\
++++++++ otqwzlsw 7ea56b33 \"sideB\"\n\
+sideB\n\
+>>>>>>> conflict 1 of 1 ends\n\
+line3\n",
+    );
+    let conflicts = find_conflicts(&diff_style);
+    assert_eq!(conflicts.len(), 1);
+    let c = &conflicts[0];
+    assert!(c.jj_diff);
+    assert!(c.ours_label.contains("sideA"));
+    assert!(c.theirs_label.contains("sideB"));
+    assert_eq!(resolution(&diff_style, c, Pick::Ours), "sideA\nctx\n");
+    assert_eq!(resolution(&diff_style, c, Pick::Theirs), "sideB\n");
+    assert_eq!(
+        resolution(&diff_style, c, Pick::Both),
+        "sideA\nctx\nsideB\n"
+    );
+
+    let snap_style = Rope::from_str(
+        "<<<<<<< conflict 1 of 1\n\
++++++++ sideA\n\
+alpha\n\
+------- base\n\
+orig\n\
++++++++ sideB\n\
+beta\n\
+>>>>>>> conflict 1 of 1 ends\n",
+    );
+    let conflicts = find_conflicts(&snap_style);
+    assert_eq!(conflicts.len(), 1);
+    let c = &conflicts[0];
+    assert!(!c.jj_diff);
+    assert_eq!(c.ours_label, "sideA");
+    assert_eq!(c.theirs_label, "sideB");
+    assert_eq!(resolution(&snap_style, c, Pick::Ours), "alpha\n");
+    assert_eq!(resolution(&snap_style, c, Pick::Theirs), "beta\n");
+    assert_eq!(resolution(&snap_style, c, Pick::Both), "alpha\nbeta\n");
+}

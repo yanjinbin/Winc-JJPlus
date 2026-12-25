@@ -52,7 +52,14 @@ impl App {
             return Some(Hover::Section(index));
         }
 
-        // 提交视图：输入框之外按绘制时记下的位置找。
+        // 提交视图与 JJ 视图：输入框之外按绘制时记下的位置找。
+        if self.jj_sidebar_shown() && y >= self.panel_rect().y {
+            if self.on_sidebar_splitter(x, y) {
+                return None;
+            }
+            return hit(&self.hits.jj_sidebar, x, y).map(Hover::JjSidebar);
+        }
+
         if self.commit_shown() && y >= self.panel_rect().y {
             // 分隔条由 `Target::Splitter` 处理，写全名的那一行除外（见 `on_sidebar_splitter`）。
             if self.on_sidebar_splitter(x, y) {
@@ -532,6 +539,7 @@ impl App {
                 SidebarView::Files => self.show_files(),
                 SidebarView::Search => self.show_global_search(false, None),
                 SidebarView::Commit => self.show_commit(),
+                SidebarView::Jj => self.show_jj(),
                 SidebarView::Plugin(id) => self.show_plugin_view(id),
             }
 
@@ -561,6 +569,22 @@ impl App {
         }
         if let Some(index) = self.section_header_at(x, y) {
             self.toggle_section(index);
+            return true;
+        }
+
+        if self.jj_sidebar_shown() && y >= self.panel_rect().y {
+            if self.on_sidebar_splitter(x, y) {
+                return false;
+            }
+            if let Some(focus) = self.field_at(x, y) {
+                self.set_focus(focus);
+                self.click_field(x, y);
+            } else if let Some(hit) = hit(&self.hits.jj_sidebar, x, y) {
+                self.press_jj_sidebar(hit);
+            } else {
+                self.set_focus(Focus::JjSidebar);
+            }
+            self.request_redraw();
             return true;
         }
 
@@ -662,6 +686,35 @@ impl App {
                 Focus::CommitMessage,
                 self.commit_shown() && self.commit_compose_shown(),
                 &self.git.commit.message,
+            ),
+            (
+                Focus::JjDescription,
+                self.jj_sidebar_shown(),
+                &self.jj.description,
+            ),
+            (
+                Focus::JjRevset,
+                self.jj_panel_shown() && self.jj.panel_tab == crate::app::jj::JjPanelTab::Graph,
+                &self.jj.revset,
+            ),
+            (
+                Focus::JjBookmark,
+                self.jj_panel_shown() && self.jj.panel_tab == crate::app::jj::JjPanelTab::Graph,
+                &self.jj.bookmark_input,
+            ),
+            (
+                Focus::JjSplitMessage,
+                self.jj_panel_shown()
+                    && self.jj.panel_tab == crate::app::jj::JjPanelTab::Graph
+                    && self.jj.details_tab == crate::app::jj::JjDetailsTab::Hunks,
+                &self.jj.split_message,
+            ),
+            (
+                Focus::JjReviewNote,
+                self.jj_panel_shown()
+                    && self.jj.panel_tab == crate::app::jj::JjPanelTab::Graph
+                    && self.jj.details_tab == crate::app::jj::JjDetailsTab::Review,
+                &self.jj.review_note,
             ),
         ];
 

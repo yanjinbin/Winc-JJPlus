@@ -124,6 +124,10 @@ pub enum SidebarView {
     ///
     /// 只在 Git 模块开着、目录在仓库里时有。
     Commit,
+    /// Jujutsu (`jj`) 工作副本视图：当前 `@` 变更描述、改动文件与书签。
+    ///
+    /// 只在 JJ 模块开着、目录包含 `.jj` 时有，可与 Git 视图共存。
+    Jj,
     /// 插件的侧栏页面，值为窗口内登记页面时分配的序号，不随插件的增减改变。
     Plugin(u32),
 }
@@ -140,6 +144,7 @@ impl SidebarView {
             SidebarView::Commit => {
                 with_key(t!("workspace-sidebar-commit"), Some(Action::ShowCommit))
             }
+            SidebarView::Jj => with_key(t!("workspace-sidebar-jj"), Some(Action::ShowJj)),
         }
     }
 }

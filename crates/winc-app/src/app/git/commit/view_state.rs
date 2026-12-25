@@ -11,6 +11,11 @@ impl App {
                 .module_fx
                 .commit_tab
                 .share(self.git.root.is_some()),
+            winc_layout::SidebarView::Jj => self
+                .motion
+                .module_fx
+                .jj_tab
+                .share(self.jj_tab_visible()),
             _ => 1.0,
         }
     }
@@ -23,6 +28,11 @@ impl App {
                 .module_fx
                 .commit_tab
                 .opacity(self.git.root.is_some()),
+            winc_layout::SidebarView::Jj => self
+                .motion
+                .module_fx
+                .jj_tab
+                .opacity(self.jj_tab_visible()),
             _ => 1.0,
         }
     }

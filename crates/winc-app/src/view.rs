@@ -33,6 +33,7 @@ mod controls;
 mod dialog;
 mod diff;
 mod drag;
+mod jj;
 mod editor;
 mod fields;
 mod find_bar;
@@ -291,9 +292,10 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
     if !partial || frame.damaged(layout.terminal) || frame.damaged(layout.other_terminal) {
         terminal::draw_terminal(app, frame);
     }
-    // 最大化的 Git 面板盖在侧栏和编辑区上面：两者的圆角先修整好，面板再画在上面。
+    // 最大化的 Git 或 JJ 面板盖在侧栏和编辑区上面：两者的圆角先修整好，面板再画在上面。
     let git_full = app.git.panel.full && app.git_panel_shown();
-    if git_full {
+    let jj_full = app.jj.panel_full && app.jj_panel_shown();
+    if git_full || jj_full {
         round_editor_corners(app, frame);
         if layout.sidebar.right() > 0.0 {
             round_island(app, frame, layout.sidebar);
@@ -301,6 +303,11 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
     }
     if !partial || frame.damaged(layout.git_panel) {
         git::panel::draw_git_panel(app, frame);
+    }
+    if (!partial || frame.damaged(layout.jj_panel))
+        && let Some(caret) = jj::draw_jj_panel(app, frame)
+    {
+        app.ime.cursor = Some(caret);
     }
     // 侧栏开关和窗口按钮画在终端之上：面板在右边、最大化且侧栏收起时伸到它们下面。
     if !partial || frame.damaged(layout.top_bar) || frame.damaged(layout.sidebar) {
@@ -310,7 +317,12 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
     if !partial || frame.damaged(layout.status) {
         draw_status(app, frame);
     }
-    draw_island_corners(app, frame, !covered && !git_full, !git_full);
+    draw_island_corners(
+        app,
+        frame,
+        !covered && !git_full && !jj_full,
+        !git_full && !jj_full,
+    );
     draw_file_drop(app, frame);
     draw_tree_overflow_closing(app, frame);
     draw_tree_overflow(app, frame);
@@ -480,6 +492,9 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool, sidebar: 
     }
     if l.git_panel.h > 0.0 {
         round_island(app, frame, l.git_panel);
+    }
+    if l.jj_panel.h > 0.0 {
+        round_island(app, frame, l.jj_panel);
     }
 }
 

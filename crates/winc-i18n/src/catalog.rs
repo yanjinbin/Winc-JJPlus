@@ -22,6 +22,7 @@ catalog![
     "editor",
     "workspace",
     "git",
+    "jj",
     "terminal",
     "preview",
     "settings",

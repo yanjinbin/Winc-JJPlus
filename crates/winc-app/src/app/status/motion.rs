@@ -28,6 +28,8 @@ pub enum StatusKey {
     Worktree,
     /// Git 分支名，以及领先、落后的提交数。
     Branch,
+    /// Jujutsu (`jj`) 当前工作副本 change ID 与书签。
+    Jj,
     /// SVG 中未能绘制的特性。
     PictureMissing,
     /// 图片尺寸（像素）。

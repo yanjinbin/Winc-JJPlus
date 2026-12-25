@@ -326,6 +326,13 @@ impl Action {
             | ShowCommit
             | GitFocusChanges
             | GitRevertChange
+            | ShowJj
+            | JjShowPanel
+            | JjRefresh
+            | JjNew
+            | JjUndo
+            | JjFetch
+            | JjPush
             | ToggleTerminal
             | ToggleTerminalPanel
             | ToggleOtherTerminalPanel

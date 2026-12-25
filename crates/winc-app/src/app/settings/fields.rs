@@ -25,6 +25,8 @@ impl App {
             None if setting == Setting::TerminalShell => self.config.terminal_shell.clone(),
             None if setting == Setting::Proxy => self.config.network_proxy.clone(),
             None if setting == Setting::GitPath => self.config.git_path.clone(),
+            None if setting == Setting::JjPath => self.config.jj_path.clone(),
+            None if setting == Setting::JjRevset => self.config.jj_revset.clone(),
             None if setting == Setting::LatexPath => self.config.latex_path.clone(),
             None if let Setting::DebugAdapter(name) = setting => {
                 self.config.debug_adapters.get(name).cloned()
@@ -163,6 +165,20 @@ impl App {
                 self.settings.error = None;
                 self.set_focus(Focus::Settings);
                 self.set_git_path(value);
+            }
+            None if setting == Setting::JjPath => {
+                self.settings.editing = None;
+                self.settings.editing_original = None;
+                self.settings.error = None;
+                self.set_focus(Focus::Settings);
+                self.set_jj_path(value);
+            }
+            None if setting == Setting::JjRevset => {
+                self.settings.editing = None;
+                self.settings.editing_original = None;
+                self.settings.error = None;
+                self.set_focus(Focus::Settings);
+                self.set_jj_revset(value);
             }
             None if setting == Setting::LatexPath => {
                 self.settings.editing = None;

@@ -1098,6 +1098,40 @@ impl App {
                 self.pointer.drag = Drag::GitPanelDivider { start: y, size };
             }
             Target::GitPanel(hit) => self.press_git_panel(hit),
+            Target::JjPanel(crate::app::jj::JjPanelHit::Divider) if self.click_count(x, y) == 2 => {
+                self.reset_jj_panel_height();
+            }
+            Target::JjPanel(crate::app::jj::JjPanelHit::Divider) => {
+                let size = self.layout.jj_panel.h;
+                self.pointer.drag = Drag::JjPanelDivider { start: y, size };
+            }
+            Target::JjPanel(hit) => {
+                if let Some(focus) = self.field_at(x, y) {
+                    self.set_focus(focus);
+                    self.click_field(x, y);
+                } else {
+                    if let crate::app::jj::JjPanelHit::ChangeRow(i) = hit
+                        && let Some(change) = self.jj.log.get(i)
+                        && !change.immutable
+                    {
+                        self.pointer.drag = Drag::JjChange {
+                            index: i,
+                            start_y: y,
+                            moving: false,
+                            target: None,
+                        };
+                    }
+                    self.press_jj_panel(hit);
+                }
+            }
+            Target::JjSidebar(hit) => {
+                if let Some(focus) = self.field_at(x, y) {
+                    self.set_focus(focus);
+                    self.click_field(x, y);
+                } else {
+                    self.press_jj_sidebar(hit);
+                }
+            }
             Target::PluginPanelDivider => {
                 let size = self.layout.plugin_panel.w;
                 self.pointer.drag = Drag::PluginPanelDivider { start: x, size };

@@ -158,6 +158,7 @@ impl App {
         // 换了目录或关闭了目录：原来附加的目录不再监视。
         self.watch_extra_folders();
         self.git_folder_changed();
+        self.jj_discover();
         let Some(root) = root.filter(|_| self.link.proxy.is_some()) else {
             return;
         };
@@ -518,6 +519,7 @@ impl App {
                 || changes.paths.iter().any(|p| p == path)
         });
         self.git_paths_changed(&changes, origin);
+        self.jj_paths_changed(&changes, origin);
         // 全局搜索只重搜变化涉及的文件：打开的目录较大（例如整个主目录）时，其他程序持续写入，
         // 每次都全部重搜的开销过大。只有系统报告丢失通知（`rescan`）时才全部重搜。
         if !relisted {

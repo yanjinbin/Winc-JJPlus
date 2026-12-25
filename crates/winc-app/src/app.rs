@@ -15,6 +15,7 @@ pub(crate) mod git;
 pub(crate) mod hits;
 mod hover;
 mod input;
+pub(crate) mod jj;
 mod lifecycle;
 pub(crate) mod lsp;
 pub(crate) mod plugins;
@@ -420,6 +421,8 @@ pub enum UserEvent {
     Reopen,
     /// 后台的 `git status` 已返回结果。
     GitStatus,
+    /// 后台的 JJ 状态、日志、详情、操作或差异已完成。
+    JjUpdated,
     /// 后台已取得某个文件在 Git 中的版本，可以打开差异。
     GitContent,
     /// 后台比较完了「未提交的更改」标签中的一段。
@@ -724,6 +727,18 @@ enum Drag {
     GitPanelDivider {
         start: f32,
         size: f32,
+    },
+    /// 拖动 JJ 面板的上沿：按下时的纵坐标、面板当时的高度（逻辑像素）。
+    JjPanelDivider {
+        start: f32,
+        size: f32,
+    },
+    /// 在 JJ DAG 列表中按住变更行并拖拽到另一变更上执行变基（`jj rebase`）。
+    JjChange {
+        index: usize,
+        start_y: f32,
+        moving: bool,
+        target: Option<usize>,
     },
     /// 按住辅助标签（或文件树下方大纲的标题行）准备拖到另一个辅助栏：按下时的位置；拖出一段
     /// 距离后 `moving` 为真，松开时放进鼠标下的辅助栏（见 [`App::aux_drop_at`]）。
@@ -1051,6 +1066,8 @@ pub struct App {
     ///
     /// 模块关闭时为空。
     pub git: git::GitState,
+    /// Jujutsu (`jj`) 模块：工作副本状态、DAG 日志、书签、操作日志及面板状态。
+    pub jj: jj::JjState,
     /// 远程模块：正在进行的连接。
     pub remote: remote::RemoteState,
 
@@ -1174,6 +1191,7 @@ impl App {
     fn finished(&mut self, done: UserEvent) {
         match done {
             UserEvent::GitStatus => self.poll_git(),
+            UserEvent::JjUpdated => self.poll_jj(),
             UserEvent::GitContent => self.poll_git_content(),
             UserEvent::GitCombined => self.poll_combined(),
             UserEvent::GitCommit => self.poll_commit(),

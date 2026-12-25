@@ -9,6 +9,8 @@ impl Setting {
         matches!(
             self,
             Setting::GitPath
+                | Setting::JjPath
+                | Setting::JjRevset
                 | Setting::LatexPath
                 | Setting::DebugAdapter(_)
                 | Setting::TerminalStartFolder
@@ -209,6 +211,7 @@ impl Setting {
             | Setting::LspInlayHints
             | Setting::LspProblems
             | Setting::GitModule
+            | Setting::JjModule
             | Setting::ProxyGit
             | Setting::ProxyAi
             | Setting::GitConfirmPush
@@ -253,6 +256,8 @@ impl Setting {
             | Setting::TerminalShell
             | Setting::Proxy
             | Setting::GitPath
+            | Setting::JjPath
+            | Setting::JjRevset
             | Setting::LatexPath
             | Setting::DebugAdapter(_)
             | Setting::MarkdownImageFolder
